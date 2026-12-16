@@ -27,7 +27,7 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git@github.com:sseiber/CarPort-Service.git"
+        "url": "git@github.com:sseiber/CarPort-PLC.git"
     },
     "dependencies": {
         "@fastify/autoload": "^6.3.1",

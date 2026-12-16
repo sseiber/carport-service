@@ -55,6 +55,12 @@ RUN rm -rf src tsconfig.json
 # Stage 2: Runtime stage - minimal image for running
 FROM node:22-bookworm-slim AS runtime
 
+# Links the package to this repository on GHCR. Without it the package is
+# unlinked and the repo's GITHUB_TOKEN has no write access to it.
+LABEL org.opencontainers.image.source="https://github.com/sseiber/CarPort-PLC"
+LABEL org.opencontainers.image.description="Carport garage door controller service"
+LABEL org.opencontainers.image.licenses="MIT"
+
 # Install only runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     # Runtime library for GPIO access
