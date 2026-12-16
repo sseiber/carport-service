@@ -225,34 +225,11 @@ export class GarageDoorController {
     }
 
     public async open(): Promise<GarageDoorStatus> {
-        let status = GarageDoorStatus.Unknown;
-
-        try {
-            await this.actuateGarageDoor();
-
-            status = GarageDoorStatus.Unknown;
-        }
-        catch (ex) {
-            this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller open control: ${(ex as Error).message}`);
-        }
-
-
-        return status;
+        return this.moveGarageDoor(GarageDoorStatus.Open);
     }
 
     public async close(): Promise<GarageDoorStatus> {
-        let status = GarageDoorStatus.Unknown;
-
-        try {
-            await this.actuateGarageDoor();
-
-            status = GarageDoorStatus.Unknown;
-        }
-        catch (ex) {
-            this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller close control: ${(ex as Error).message}`);
-        }
-
-        return status;
+        return this.moveGarageDoor(GarageDoorStatus.Closed);
     }
 
     public check(): GarageDoorStatus {
@@ -279,6 +256,51 @@ export class GarageDoorController {
         }
 
         return status;
+    }
+
+    // open() and close() name a target state, they are not raw button presses. The
+    // opener has a single momentary input, so pulsing it on a door that is already at
+    // the target drives it the wrong way - a 'close' on a closed door opens it. Read
+    // the limit switches first and actuate only when the door is somewhere else, then
+    // wait doorCheckDelaySec and report the state it actually reached.
+    private async moveGarageDoor(target: GarageDoorStatus): Promise<GarageDoorStatus> {
+        try {
+            const currentStatus = this.check();
+
+            if (currentStatus === target) {
+                this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} is already ${target}, skipping actuation`);
+
+                return currentStatus;
+            }
+
+            if (currentStatus === GarageDoorStatus.Unknown) {
+                // Neither limit switch is engaged, so the door is part way through its
+                // travel (or a switch is unwired). A pulse still moves it, but the
+                // opener decides which way, so the post-move check below is the only
+                // thing that can say where it ended up.
+                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} state is unknown, actuating anyway - the opener determines the direction`);
+            }
+
+            await this.actuateGarageDoor();
+
+            const doorCheckDelaySec = this.garageDoorControllerConfig.doorCheckDelaySec;
+
+            this.server.log.info({ tags: [ServiceName] }, `Waiting ${doorCheckDelaySec}s for garage door ${this.garageDoorId} to finish travel`);
+
+            await sleep(doorCheckDelaySec * 1000);
+
+            const finalStatus = this.check();
+            if (finalStatus !== target) {
+                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} was asked to be ${target} but reports ${finalStatus}`);
+            }
+
+            return finalStatus;
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller ${target} control: ${(ex as Error).message}`);
+        }
+
+        return GarageDoorStatus.Unknown;
     }
 
     private async actuateGarageDoor(): Promise<void> {
