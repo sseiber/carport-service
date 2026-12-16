@@ -6,6 +6,7 @@ import autoload from '@fastify/autoload';
 import sensible from '@fastify/sensible';
 import { resolve as pathResolve } from 'node:path';
 import configPlugin from './plugins/config.js';
+import showRoutesPlugin from './plugins/showRoutes.js';
 import { getDirname, exMessage } from './utils/index.js';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -21,6 +22,8 @@ const composeServer = async (options: composeOptions = {}): Promise<FastifyInsta
 
         await server.register(configPlugin);
         await server.register(sensible);
+
+        await server.register(showRoutesPlugin);
 
         // server.log.info({ tags: [ModuleName] }, `🚀 Adding shared schema`);
 
