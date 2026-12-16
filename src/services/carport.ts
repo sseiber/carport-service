@@ -84,10 +84,8 @@ class CarportService {
         this.server.log.info({ tags: [ServiceName] }, `Carport request for garageDoorId ${observeRequest.garageDoorId}, targets:\n${JSON.stringify(observeRequest.observeTargets, null, 4)})}`);
 
         try {
-            let message;
-
             response.succeeded = this.garageDoorControllers[observeRequest.garageDoorId].observe(observeRequest.observeTargets);
-            response.message = message ?? `Carport request for garageDoorId ${observeRequest.garageDoorId} was processed.`;
+            response.message = `Carport request for garageDoorId ${observeRequest.garageDoorId} was processed.`;
 
             this.server.log.info({ tags: [ServiceName] }, response.message);
         }
@@ -119,39 +117,47 @@ class CarportService {
             let status = GarageDoorStatus.Unknown;
 
             switch (controlRequest.action) {
-                case GarageDoorAction.Actuate:
+                case GarageDoorAction.Actuate: {
                     status = await this.garageDoorControllers[controlRequest.garageDoorId].actuate();
                     break;
+                }
 
-                case GarageDoorAction.Open:
+                case GarageDoorAction.Open: {
                     status = await this.garageDoorControllers[controlRequest.garageDoorId].open();
                     break;
+                }
 
-                case GarageDoorAction.Close:
+                case GarageDoorAction.Close: {
                     status = await this.garageDoorControllers[controlRequest.garageDoorId].close();
                     break;
+                }
 
-                case GarageDoorAction.Check:
+                case GarageDoorAction.Check: {
                     status = this.garageDoorControllers[controlRequest.garageDoorId].check();
                     break;
+                }
 
-                case GarageDoorAction.StartMeasurement:
+                case GarageDoorAction.StartMeasurement: {
                     await this.garageDoorControllers[controlRequest.garageDoorId].startTFLunaMeasurement();
                     response.message = `Garage door distance measurement started...`;
                     break;
+                }
 
-                case GarageDoorAction.StopMeasurement:
+                case GarageDoorAction.StopMeasurement: {
                     await this.garageDoorControllers[controlRequest.garageDoorId].stopTFLunaMeasurement();
                     response.message = `Garage door distance measurement stopped`;
                     break;
+                }
 
-                case GarageDoorAction.GetMeasurement:
+                case GarageDoorAction.GetMeasurement: {
                     await this.garageDoorControllers[controlRequest.garageDoorId].getTFLunaMeasurement();
                     break;
+                }
 
-                default:
+                default: {
                     message = `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${String(controlRequest.action)} is not recognized`;
                     break;
+                }
             }
 
             response.message = message ?? `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} was processed with status ${status}`;

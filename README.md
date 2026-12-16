@@ -5,7 +5,7 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 
 ## Dependencies
 
-- Node >= 20
+- Node >= 24
 - NPM
 - Docker
 

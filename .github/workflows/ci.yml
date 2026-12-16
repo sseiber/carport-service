@@ -14,7 +14,7 @@ jobs:
     # targets libgpiod v1; Ubuntu 24.04 ships v2, whose API dropped gpiod_line and
     # gpiod_line_bulk, so `npm ci` cannot compile the addon on the bare runner.
     # Bookworm has libgpiod 1.6.3, so building here matches what the image does.
-    container: node:22-bookworm
+    container: node:24-bookworm
     steps:
       - uses: actions/checkout@v4
 

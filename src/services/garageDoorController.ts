@@ -138,11 +138,13 @@ export class GarageDoorController {
 
             setInterval(() => {
                 const motion = this.motionModel.motion;
-                if (this.motion !== motion) {
-                    this.motion = motion;
-
-                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Motion change: ${this.motion}`);
+                if (this.motion === motion) {
+                    return;
                 }
+
+                this.motion = motion;
+
+                this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Motion change: ${this.motion}`);
             }, 1000);
 
             this.serialPort = await this.openPort(this.garageDoorControllerConfig.tfLunaConfig.serialPort, this.garageDoorControllerConfig.tfLunaConfig.baudRate);
@@ -332,35 +334,40 @@ export class GarageDoorController {
         const commandId = data?.commandId;
         if (commandId) {
             switch (commandId) {
-                case TFLunaRestoreDefaultSettingsCommand:
+                case TFLunaRestoreDefaultSettingsCommand: {
                     this.tfLunaStatus.restoreDefaultSettingsStatus = (data as ITFLunaRestoreDefaultSettingsResponse).status;
 
                     this.server.log.info({ tags: [ServiceName] }, `Response: restore default settings: ${this.tfLunaStatus.restoreDefaultSettingsStatus}`);
                     break;
+                }
 
-                case TFLunaSaveCurrentSettingsCommand:
+                case TFLunaSaveCurrentSettingsCommand: {
                     this.tfLunaStatus.saveCurrentSettingsStatus = (data as ITFLunaSaveCurrentSettingsResponse).status;
 
                     this.server.log.info({ tags: [ServiceName] }, `Response: save current settings: ${this.tfLunaStatus.saveCurrentSettingsStatus}`);
                     break;
+                }
 
-                case TFLunaSetBaudRateCommand:
+                case TFLunaSetBaudRateCommand: {
                     this.tfLunaStatus.baudRate = (data as ITFLunaBaudResponse).baudRate;
 
                     this.server.log.info({ tags: [ServiceName] }, `Response: current baudRate: ${this.tfLunaStatus.baudRate}`);
                     break;
+                }
 
-                case TFLunaSetSampleRateCommand:
+                case TFLunaSetSampleRateCommand: {
                     this.tfLunaStatus.sampleRate = (data as ITFLunaSampleRateResponse).sampleRate;
 
                     this.server.log.info({ tags: [ServiceName] }, `Response: set sample rate: ${this.tfLunaStatus.sampleRate}`);
                     break;
+                }
 
-                case TFLunaGetVersionCommand:
+                case TFLunaGetVersionCommand: {
                     this.tfLunaStatus.version = (data as ITFLunaVersionResponse).version;
 
                     this.server.log.info({ tags: [ServiceName] }, `Response: get current version: ${this.tfLunaStatus.version}`);
                     break;
+                }
 
                 case TFLunaMeasurementCommand: {
                     const tfLunaResponse = (data as ITFLunaMeasureResponse);
@@ -374,9 +381,10 @@ export class GarageDoorController {
                     break;
                 }
 
-                default:
+                default: {
                     this.server.log.debug({ tags: [ServiceName] }, `Response: unknown response: ${commandId}`);
                     break;
+                }
             }
         }
         else {
@@ -446,13 +454,13 @@ export class GarageDoorController {
         await sleep(5000);
     }
 
-    private async setTFLunaBaudRate(baudRate = 115200): Promise<void> {
+    private async setTFLunaBaudRate(baudRate = 115_200): Promise<void> {
         this.server.log.info({ tags: [ServiceName] }, `Set baud rate request with value: ${baudRate}`);
 
         const data1 = (baudRate & 0xFF);
-        const data2 = (baudRate & 0xFF00) >> 8;
-        const data3 = (baudRate & 0x00FF0000) >> 16;
-        const data4 = (baudRate & 0xFF000000) >> 24;
+        const data2 = (baudRate & 0xFF_00) >> 8;
+        const data3 = (baudRate & 0x00_FF_00_00) >> 16;
+        const data4 = (baudRate & 0xFF_00_00_00) >> 24;
 
         await this.writeTFLunaCommand(Buffer.from(TFLunaSetBaudRatePrefix.concat([data1, data2, data3, data4, 0x00])));
 

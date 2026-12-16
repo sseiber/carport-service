@@ -24,7 +24,7 @@ const carportRouterPlugin: FastifyPluginAsync<ICarportRouterOptions> = async (se
     server.log.info({ tags: [RouteName] }, `registering...`);
 
     // This internal register provides a way to pass the 'prefix' option into a plugin wrapped route
-    await server.register(async (serverRoute, _routeOptions) => {
+    await server.register((serverRoute, _routeOptions, done) => {
         try {
             serverRoute.route<{ Body: IObserveRequest; Reply: IServiceReply }>({
                 method: 'POST',
@@ -87,10 +87,10 @@ const carportRouterPlugin: FastifyPluginAsync<ICarportRouterOptions> = async (se
         catch (ex) {
             serverRoute.log.error({ tags: [RouteName] }, `registering routes failed: ${exMessage(ex)}`);
 
-            throw new Error(`Failed to register ${RouteName} ${exMessage(ex)}`);
+            throw new Error(`Failed to register ${RouteName} ${exMessage(ex)}`, { cause: ex });
         }
 
-        return Promise.resolve();
+        return done();
     }, options);
 };
 

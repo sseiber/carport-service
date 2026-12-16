@@ -8,10 +8,10 @@ This document covers how the image is put together and how to build one by hand.
 
 ## How it is assembled
 
-1. **Build stage** (`node:22-bookworm`) — installs `build-essential`, `python3`, and
+1. **Build stage** (`node:24-bookworm`) — installs `build-essential`, `python3`, and
    `libgpiod-dev`, runs `npm ci`, compiles TypeScript, then `npm prune --production`
    and deletes the sources.
-2. **Runtime stage** (`node:22-bookworm-slim`) — carries only `libgpiod2`, the pruned
+2. **Runtime stage** (`node:24-bookworm-slim`) — carries only `libgpiod2`, the pruned
    `node_modules`, and `dist`. Runs as non-root `plcuser` (groups `gpio`, `dialout`),
    exposes 9092, and healthchecks `/health`.
 

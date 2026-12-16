@@ -7,9 +7,7 @@ import {
     FastifyPluginAsync
 } from 'fastify';
 import fp from 'fastify-plugin';
-import {
-    resolve as pathResolve
-} from 'node:path';
+import nodePath from 'node:path';
 import fse from 'fs-extra';
 import { getDirname, exMessage } from '../utils/index.js';
 import { IGarageDoorControllerConfig } from '../models/index.js';
@@ -61,19 +59,19 @@ const configPlugin: FastifyPluginAsync<IConfigPluginOptions> = async (server: Fa
             schema: configSchema,
             data: process.env,
             dotenv: {
-                path: pathResolve(getDirname(import.meta.url), `../../configs/${process.env.NODE_ENV}.env`)
+                path: nodePath.resolve(getDirname(import.meta.url), `../../configs/${process.env.NODE_ENV}.env`)
             }
         });
 
-        for (const key of Object.keys(envConfig)) {
-            if (!envConfig[key]) {
-                return Promise.reject(new Error(`envConfig missing required value for: ${key}`));
+        for (const [key, value] of Object.entries(envConfig)) {
+            if (!value) {
+                throw new Error(`envConfig missing required value for: ${key}`);
             }
         }
 
-        const garageDoorControllerConfig: IGarageDoorControllerConfig[] = await fse.readJson(pathResolve(envConfig.carportPlcStorage, 'garageDoorControllerConfig.json')) as IGarageDoorControllerConfig[];
+        const garageDoorControllerConfig: IGarageDoorControllerConfig[] = await fse.readJson(nodePath.resolve(envConfig.carportPlcStorage, 'garageDoorControllerConfig.json')) as IGarageDoorControllerConfig[];
         if (!Array.isArray(garageDoorControllerConfig)) {
-            throw new Error('Error: Invalid Carport garage door configuration detected');
+            throw new TypeError('Error: Invalid Carport garage door configuration detected');
         }
 
         server.decorate(PluginName, {
@@ -84,7 +82,7 @@ const configPlugin: FastifyPluginAsync<IConfigPluginOptions> = async (server: Fa
     catch (ex) {
         server.log.error({ tags: [PluginName] }, `registering failed: ${exMessage(ex)}`);
 
-        return Promise.reject(ex as Error);
+        throw ex;
     }
 };
 

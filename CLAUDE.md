@@ -193,8 +193,8 @@ not build and push an image from a laptop as a side effect.
 - `linux/arm64` only (the Pi 4 is the sole target), built on a **native arm64 runner**
   (`ubuntu-24.04-arm`, free for public repos) rather than under QEMU - `node-libgpiod`
   is compiled from source by node-gyp and emulating that is slow.
-- Two-stage build from `deploy/docker/Dockerfile`: `node:22-bookworm` build stage
-  (node-gyp + libgpiod-dev) → `node:22-bookworm-slim` runtime (libgpiod2 only),
+- Two-stage build from `deploy/docker/Dockerfile`: `node:24-bookworm` build stage
+  (node-gyp + libgpiod-dev) → `node:24-bookworm-slim` runtime (libgpiod2 only),
   non-root `plcuser`. Manifest-list base images, so buildx picks the base per platform.
 - Linting is not run inside the image build; `ci.yml` lints every push.
 - Release smoke test loads the `node-libgpiod` addon in the built image - a `/health`

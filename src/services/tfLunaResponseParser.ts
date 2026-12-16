@@ -2,7 +2,7 @@ import {
     Transform,
     TransformCallback,
     TransformOptions
-} from 'stream';
+} from 'node:stream';
 import {
     ObserveTarget,
     ActiveObserveTargets,
@@ -75,40 +75,47 @@ export class TFLunaResponseParser extends Transform {
                 this.tfLog([this.moduleName, 'debug'], `hdr: ${header}, len: ${length}, cmd: ${commandId}, chk: ${checksum}`);
 
                 switch (commandId) {
-                    case TFLunaRestoreDefaultSettingsCommand:
+                    case TFLunaRestoreDefaultSettingsCommand: {
                         tfResponse = this.parseRestoreDefaultSettingsResponse(commandId, data);
                         break;
+                    }
 
-                    case TFLunaSaveCurrentSettingsCommand:
+                    case TFLunaSaveCurrentSettingsCommand: {
                         tfResponse = this.parseSaveCurrentSettingsResponse(commandId, data);
                         break;
+                    }
 
-                    case TFLunaSoftResetCommand:
+                    case TFLunaSoftResetCommand: {
                         tfResponse = this.parseSoftResetResponse(commandId, data);
                         break;
+                    }
 
-                    case TFLunaSetBaudRateCommand:
+                    case TFLunaSetBaudRateCommand: {
                         tfResponse = this.parseSetBaudRateResponse(commandId, data);
                         break;
+                    }
 
-                    case TFLunaSetSampleRateCommand:
+                    case TFLunaSetSampleRateCommand: {
                         tfResponse = this.parseSetSampleRateResponse(commandId, data);
                         break;
+                    }
 
-                    case TFLunaGetVersionCommand:
+                    case TFLunaGetVersionCommand: {
                         tfResponse = this.parseGetVersionResponse(commandId, data);
                         break;
+                    }
 
-                    default:
+                    default: {
                         this.tfLog([this.moduleName, 'debug'], `Unknown response data returned: ${commandId}`);
                         break;
+                    }
                 }
             }
             else if (Buffer.compare(data.subarray(0, 2), Buffer.from(TFLunaMeasureHeader)) === 0) {
-                header = data.readUInt16BE(0);
+                // The measurement frame's header and trailing checksum are not used
+                // here - parseTriggerResponse re-reads what it needs from the buffer.
                 length = 9;
                 commandId = TFLunaMeasurementCommand;
-                checksum = data.readUInt8(data.length - 1);
 
                 tfResponse = this.parseTriggerResponse(commandId, data);
             }
@@ -203,7 +210,7 @@ export class TFLunaResponseParser extends Transform {
     private parseTriggerResponse(commandId: number, data: Buffer): ITFLunaMeasureResponse {
         const seq = this.measurementSequence++;
         const amp = data.readUInt16LE(4);
-        const distCm = (amp <= 100 || amp === 65535) ? 0 : data.readUInt16LE(2);
+        const distCm = (amp <= 100 || amp === 65_535) ? 0 : data.readUInt16LE(2);
         const tempCt = data.readUInt16LE(6);
         const tempC = tempCt ? (tempCt / 8) - 256 : 0;
 

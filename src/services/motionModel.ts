@@ -30,16 +30,23 @@ export class MotionModel {
             this.samples.shift();
         }
 
-        if (this.samples.length >= SAMPLE_SIZE) {
-            const lr = ss.linearRegression(this.samples);
+        if (this.samples.length < SAMPLE_SIZE) {
+            return;
+        }
 
-            const absSlope = Math.abs(lr.m);
-            if (absSlope > this.maxSlope) {
-                this.maxSlope = absSlope;
+        const lr = ss.linearRegression(this.samples);
+
+        const absSlope = Math.abs(lr.m);
+        if (absSlope > this.maxSlope) {
+            this.maxSlope = absSlope;
+        }
+
+        if (absSlope === 0 || (absSlope > this.jitterSlope && absSlope < this.maxSlope)) {
+            if (lr.m < 0) {
+                this.motionValue = 'opening';
             }
-
-            if (absSlope === 0 || (absSlope > this.jitterSlope && absSlope < this.maxSlope)) {
-                this.motionValue = lr.m < 0 ? 'opening' : lr.m > 0 ? 'closing' : 'static';
+            else {
+                this.motionValue = lr.m > 0 ? 'closing' : 'static';
             }
         }
     }

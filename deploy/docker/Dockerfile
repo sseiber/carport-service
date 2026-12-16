@@ -1,6 +1,6 @@
 # Multi-arch Dockerfile (linux/amd64, linux/arm64) for the Carport PLC service.
 #
-# node:22-bookworm is a manifest list, so buildx selects the correct base per
+# node:24-bookworm is a manifest list, so buildx selects the correct base per
 # target platform - no arm64v8/* pinning, and the same Dockerfile builds natively
 # on the Pi or cross-builds from a workstation.
 #
@@ -10,7 +10,7 @@
 # once per target platform, the resulting .node binary always matches its image.
 
 # Stage 1: Build stage with node-gyp and build tools
-FROM node:22-bookworm AS buildstage
+FROM node:24-bookworm AS buildstage
 
 # Install build dependencies for node-gyp and libgpiod
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -53,7 +53,7 @@ RUN npm prune --production
 RUN rm -rf src tsconfig.json
 
 # Stage 2: Runtime stage - minimal image for running
-FROM node:22-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 
 # Links the package to this repository on GHCR. Without it the package is
 # unlinked and the repo's GITHUB_TOKEN has no write access to it.
