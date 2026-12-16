@@ -38,7 +38,7 @@ const configSchema: JSONSchemaType<ICarportServiceEnv> = {
         },
         carportServiceStorage: {
             type: 'string',
-            default: '/rpi-gd/data'
+            default: '/data'
         }
     },
     required: [

@@ -22,13 +22,13 @@ services:
       # visible and editable on the host (the runbook's reasoning). Read-only because
       # the service only ever reads garageDoorControllerConfig.json from here - it
       # writes nothing, so there is no runtime state to persist or back up.
-      - ${DATA_PATH:-/rpi-gd/data}:/rpi-gd/data:ro
+      - ${DATA_PATH:-/data}:/data:ro
     environment:
       - NODE_ENV=production
       - TZ=${TZ:-America/Los_Angeles}
       - PORT=${PORT:-9092}
       - LOG_LEVEL=${LOG_LEVEL:-info}
-      - carportServiceStorage=/rpi-gd/data
+      - carportServiceStorage=/data
     ports:
       - "${PORT:-9092}:${PORT:-9092}"
     # The image has no wget or curl, so Node asks its own health route

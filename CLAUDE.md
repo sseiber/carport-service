@@ -98,7 +98,7 @@ not build and push an image from a laptop as a side effect.
 
 - `LOG_LEVEL`: Logging level (default: debug)
 - `PORT`: Server port (default: 9092)
-- `carportServiceStorage`: Data storage path (default: /rpi-gd/data)
+- `carportServiceStorage`: Data storage path (default: /data)
 
 ### Device Configuration (`garageDoorControllerConfig.json`)
 
@@ -222,7 +222,7 @@ Portainer Edge Stack, pulled from this repo. See `deploy/docs/deployment-guide.m
 - Releasing and deploying are two separate commits, in that order: promoting an
   `IMAGE_TAG` before the Release workflow publishes it makes the agent pull a
   nonexistent image.
-- `/rpi-gd/data` is a **read-only bind mount**, not a named volume. The service only
+- `/data` is a **read-only bind mount**, not a named volume. The service only
   reads `garageDoorControllerConfig.json` from it and writes nothing, so there is no
   runtime state to back up - Git is the backup, and the canonical copy lives at
   `deploy/compose/garageDoorControllerConfig.json`.

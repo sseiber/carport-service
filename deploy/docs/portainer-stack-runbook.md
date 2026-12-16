@@ -122,7 +122,7 @@ Release workflow has published it makes the agent pull an image that doesn't exi
 
 ## Volumes on edge devices
 
-This stack uses a **bind mount** (`${DATA_PATH}:/rpi-gd/data:ro`), not a named volume.
+This stack uses a **bind mount** (`${DATA_PATH}:/data:ro`), not a named volume.
 On an edge device the data path should be visible and editable on the host — you can
 `cat` and edit the config in place over SSH. Named volumes hide data under
 `/var/lib/docker/volumes/` behind a Compose project-name prefix, which is the right

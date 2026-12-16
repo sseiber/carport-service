@@ -98,14 +98,14 @@ sudo systemctl enable --now docker
 
 ### 5. Place the device config on the host
 
-The stack bind-mounts `DATA_PATH` (default `/rpi-gd/data`) **read-only** — the service
+The stack bind-mounts `DATA_PATH` (default `/data`) **read-only** — the service
 only reads `garageDoorControllerConfig.json` from it and writes nothing. Copy this
 repo's copy onto the Pi:
 
 ```bash
-sudo mkdir -p /rpi-gd/data
-sudo cp garageDoorControllerConfig.json /rpi-gd/data/
-sudo chmod 644 /rpi-gd/data/garageDoorControllerConfig.json
+sudo mkdir -p /data
+sudo cp garageDoorControllerConfig.json /data/
+sudo chmod 644 /data/garageDoorControllerConfig.json
 ```
 
 The canonical copy lives at [`deploy/compose/garageDoorControllerConfig.json`](../compose/garageDoorControllerConfig.json).

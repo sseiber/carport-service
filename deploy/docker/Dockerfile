@@ -76,7 +76,7 @@ RUN groupadd -g 997 gpio && \
 
 # Pre-create the storage dir owned by the app user so a fresh named volume inherits
 # writable ownership (garageDoorControllerConfig.json lives here)
-RUN mkdir -p /rpi-gd/data && chown -R plcuser:plcuser /rpi-gd
+RUN mkdir -p /data && chown -R plcuser:plcuser /data
 
 ENV WORKINGDIR=/app
 WORKDIR ${WORKINGDIR}
