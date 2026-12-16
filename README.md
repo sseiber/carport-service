@@ -22,6 +22,7 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 - **build:** `npm run build`
 - **build JSON schemas from types:** `npm run build:schemas`
 - **clean:** `npm run clean`
+- **uninstall:** `npm run uninstall` (also deletes `dist`, `node_modules` and `package-lock.json`; asks first)
 
 ## API
 

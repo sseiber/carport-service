@@ -28,7 +28,7 @@ services:
       - TZ=${TZ:-America/Los_Angeles}
       - PORT=${PORT:-9092}
       - LOG_LEVEL=${LOG_LEVEL:-info}
-      - carportPlcStorage=/rpi-gd/data
+      - carportServiceStorage=/rpi-gd/data
     ports:
       - "${PORT:-9092}:${PORT:-9092}"
     # The image has no wget or curl, so Node asks its own health route

@@ -14,18 +14,18 @@ import { IGarageDoorControllerConfig } from '../models/index.js';
 
 export const PluginName = 'config';
 
-interface ICarportPlcEnv {
+interface ICarportServiceEnv {
     LOG_LEVEL: string;
     PORT: string;
-    carportPlcStorage: string;
+    carportServiceStorage: string;
 }
 
 interface ICarportConfig {
-    env: ICarportPlcEnv;
+    env: ICarportServiceEnv;
     controllerConfigs: IGarageDoorControllerConfig[];
 }
 
-const configSchema: JSONSchemaType<ICarportPlcEnv> = {
+const configSchema: JSONSchemaType<ICarportServiceEnv> = {
     type: 'object',
     properties: {
         LOG_LEVEL: {
@@ -36,7 +36,7 @@ const configSchema: JSONSchemaType<ICarportPlcEnv> = {
             type: 'string',
             default: '9092'
         },
-        carportPlcStorage: {
+        carportServiceStorage: {
             type: 'string',
             default: '/rpi-gd/data'
         }
@@ -44,7 +44,7 @@ const configSchema: JSONSchemaType<ICarportPlcEnv> = {
     required: [
         'LOG_LEVEL',
         'PORT',
-        'carportPlcStorage'
+        'carportServiceStorage'
     ]
 };
 
@@ -55,7 +55,7 @@ const configPlugin: FastifyPluginAsync<IConfigPluginOptions> = async (server: Fa
     server.log.info({ tags: [PluginName] }, `Registering...`);
 
     try {
-        const envConfig = envSchema<ICarportPlcEnv>({
+        const envConfig = envSchema<ICarportServiceEnv>({
             schema: configSchema,
             data: process.env,
             dotenv: {
@@ -69,7 +69,7 @@ const configPlugin: FastifyPluginAsync<IConfigPluginOptions> = async (server: Fa
             }
         }
 
-        const garageDoorControllerConfig: IGarageDoorControllerConfig[] = await fse.readJson(nodePath.resolve(envConfig.carportPlcStorage, 'garageDoorControllerConfig.json')) as IGarageDoorControllerConfig[];
+        const garageDoorControllerConfig: IGarageDoorControllerConfig[] = await fse.readJson(nodePath.resolve(envConfig.carportServiceStorage, 'garageDoorControllerConfig.json')) as IGarageDoorControllerConfig[];
         if (!Array.isArray(garageDoorControllerConfig)) {
             throw new TypeError('Error: Invalid Carport garage door configuration detected');
         }

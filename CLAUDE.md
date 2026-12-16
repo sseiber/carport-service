@@ -2,11 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# Carport-PLC - Raspberry Pi PLC Service
+# carport-service - Raspberry Pi PLC Service
 
 ## Project Overview
 
-Carport-PLC is a Node.js/TypeScript-based Programmable Logic Controller (PLC) service designed for Raspberry Pi. It provides GPIO control, serial device communication (TF-Luna distance sensor), and a Fastify-based REST API for industrial automation and IoT applications. This device will be used for controlling three garage door controllers.
+carport-service is a Node.js/TypeScript-based Programmable Logic Controller (PLC) service designed for Raspberry Pi. It provides GPIO control, serial device communication (TF-Luna distance sensor), and a Fastify-based REST API for industrial automation and IoT applications. This device will be used for controlling three garage door controllers.
 
 ## Architecture Overview
 
@@ -57,7 +57,7 @@ npm run build:schemas
 
 # Clean build artifacts
 npm run clean          # Clean TypeScript build
-npm run clean:all      # Clean all generated files
+npm run uninstall      # Also delete dist, node_modules and package-lock.json (asks first)
 
 # Release: bump + tag + push, which triggers the Release workflow to build and
 # publish the image. Deploying it is a separate, later step (see Deployment).
@@ -98,7 +98,7 @@ not build and push an image from a laptop as a side effect.
 
 - `LOG_LEVEL`: Logging level (default: debug)
 - `PORT`: Server port (default: 9092)
-- `carportPlcStorage`: Data storage path (default: /rpi-gd/data)
+- `carportServiceStorage`: Data storage path (default: /rpi-gd/data)
 
 ### Device Configuration (`garageDoorControllerConfig.json`)
 

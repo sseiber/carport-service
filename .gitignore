@@ -54,8 +54,7 @@ jspm_packages/
 
 # dotenv environment variables file
 .env
-# The edge stack's .env holds its non-secret settings (image tag, host paths, port)
-# and is deployed from here - Portainer reads it straight out of Git
+# The edge stack's .env holds its non-secret settings (image tag, host paths, port) and is deployed from here
 !deploy/compose/.env
 
 # next.js build output
@@ -101,7 +100,7 @@ TestResults/*
 **/lib/**/*.js.map
 **/*Bundle.js
 **/*Bundle.js.map
-**/package-lock.json
+**/*/package-lock.json
 npm-debug.log.*
 azure_error
 checkstyle-result.xml
@@ -109,6 +108,9 @@ test-result.xml
 test-results.*xml
 **/cjs/
 **/esm/
+
+# TypeScript #
+**/*.tsbuildinfo
 
 # Mac OS #
 .DS_Store
@@ -127,15 +129,6 @@ Thumbs.db
 # WebStorm #
 .idea/
 
-# docs #
-docs/
-# The deploy docs are the runbooks for this service and ship with the repo. The
-# directory itself has to be re-included, not just the files: git does not descend
-# into an excluded directory, so a file-level negation alone would never match.
-!deploy/docs/
-main.conf.json
-child.conf.json
-
 # temporary test artifacts
 test/tmp/*
 common/smoke-test/run-manifest.json
@@ -152,12 +145,11 @@ swagger/*.json
 # autorest artifacts
 code-model-*
 
+# Claude/AI
+.claude/worktrees
+
 # Loopbox
 server_dist
 client_dist
-build
 storage
-configs
-**/tsconfig.tsbuildinfo
-notes.md
-notes.txt
+**/configs

@@ -4,7 +4,7 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "build-carport-plc",
+            "label": "build-carport-service",
             "type": "shell",
             "command": "node ${workspaceFolder}/node_modules/.bin/tsc -p .",
             "problemMatcher": [

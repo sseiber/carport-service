@@ -72,7 +72,7 @@ The version tag comes from `package.json`.
 ## Running it
 
 The service needs `/dev/gpiochip0` and the TF-Luna UARTs passed through, plus
-`garageDoorControllerConfig.json` readable at `carportPlcStorage`. Use the stack:
+`garageDoorControllerConfig.json` readable at `carportServiceStorage`. Use the stack:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up -d
@@ -83,7 +83,7 @@ docker compose -f deploy/compose/docker-compose.yml up -d
 - `NODE_ENV` — node environment (development/production)
 - `LOG_LEVEL` — logging level (debug/info/warn/error)
 - `PORT` — application port (default: 9092)
-- `carportPlcStorage` — config path, read-only (default: /rpi-gd/data)
+- `carportServiceStorage` — config path, read-only (default: /rpi-gd/data)
 - `TZ` — container timezone
 
 ## Troubleshooting

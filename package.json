@@ -13,8 +13,8 @@
         "build": "tsc --build --verbose",
         "build:all": "tsc --build --force --verbose",
         "build:schemas": "rm -f ./src/models/schemas/*.* && node ./.scripts/buildTypeSchemas.cjs --types-file ../src/models/carportTypes.ts",
-        "clean": "tsc --build --clean && npm run clean:all",
-        "clean:all": "./.scripts/clean-all.sh",
+        "clean": "tsc --build --clean",
+        "uninstall": ".scripts/clean-all.sh",
         "dockerbuild": "node ./.scripts/dockerBuild.cjs -b -p",
         "dockerpush": "node ./.scripts/dockerBuild.cjs -p",
         "release": "./.scripts/incVersion.sh"
@@ -27,7 +27,7 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "git@github.com:sseiber/CarPort-PLC.git"
+        "url": "git@github.com:sseiber/carport-service.git"
     },
     "dependencies": {
         "@fastify/autoload": "^6.3.1",

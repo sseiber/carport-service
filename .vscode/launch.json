@@ -31,7 +31,7 @@
             "name": "Carport PLC",
             "type": "node",
             "request": "launch",
-            "preLaunchTask": "build-carport-plc",
+            "preLaunchTask": "build-carport-service",
             "program": "${workspaceFolder}/src/index.ts",
             "console": "integratedTerminal",
             "smartStep": true,

@@ -57,7 +57,7 @@ FROM node:24-bookworm-slim AS runtime
 
 # Links the package to this repository on GHCR. Without it the package is
 # unlinked and the repo's GITHUB_TOKEN has no write access to it.
-LABEL org.opencontainers.image.source="https://github.com/sseiber/CarPort-PLC"
+LABEL org.opencontainers.image.source="https://github.com/sseiber/carport-service"
 LABEL org.opencontainers.image.description="Carport garage door controller service"
 LABEL org.opencontainers.image.licenses="MIT"
 

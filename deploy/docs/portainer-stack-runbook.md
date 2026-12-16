@@ -31,7 +31,7 @@ Environment (the Pi)  →  Edge Group (deployment target)  →  Edge Stack (this
 
 | Field | Value |
 |---|---|
-| Repository URL | `https://github.com/sseiber/CarPort-PLC` |
+| Repository URL | `https://github.com/sseiber/carport-service` |
 | Repository reference | `refs/heads/main` |
 | Compose file path | `deploy/compose/docker-compose.yml` |
 | Authentication | Off — this repo is public |
