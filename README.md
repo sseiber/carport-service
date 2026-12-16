@@ -1,26 +1,67 @@
 # Carport garage door controller service
 
+Node.js/TypeScript PLC service for Raspberry Pi: GPIO control of three garage door
+openers, TF-Luna distance sensing over serial, and a Fastify REST API.
+
 ## Dependencies
 
-- Node
+- Node >= 20
 - NPM
 - Docker
 
 ## Install
 
 - Clone this repository
-- npm i
-- create ./configs and place environment variables in a envConfig.env file
+- `npm i`
+- Put environment variables in `./configs/development.env`
 - Run (F5)
 
 ## Development
 
-- **test:**  
-  `npm run test`
+- **lint:** `npm run lint`
+- **build:** `npm run build`
+- **build JSON schemas from types:** `npm run build:schemas`
+- **clean:** `npm run clean`
 
-- **lint:**  
-  `npm run eslint`
+## API
 
-- **build a new version:**  
-  `npm version [major|minor|patch] [--force]`  
-  _this assumes access to the container registry for the image being built_
+`GET /health` (unprefixed). Everything else is under `/api/v1`:
+
+- `POST /api/v1/control` — `{ "garageDoorId": 0, "action": "check" }`
+  - `garageDoorId` is zero-based (0, 1, 2)
+  - `action` is camelCase: `actuate | open | close | check | startMeasurement | stopMeasurement | getMeasurement`
+  - `open`/`close` read the limit switches first and skip actuation if the door is
+    already there, then wait `doorCheckDelaySec` and report the state reached.
+    `actuate` pulses the relay unconditionally.
+- `POST /api/v1/observe` — toggle measurement/parser streaming
+
+The service logs its full route table at startup, which is the quickest way to confirm
+what a running build actually exposes.
+
+## Build and deploy
+
+The image is built and published by GitHub Actions and deployed to the Pi through
+Portainer from this repo.
+
+```bash
+./.scripts/incVersion.sh patch --commit --tag --push   # 1. build + publish the image
+./.scripts/incVersion.sh --promote 4.0.4 --commit --push   # 2. point the stack at it
+```
+
+| | |
+|---|---|
+| Image | `ghcr.io/sseiber/carport-service` (linux/arm64) |
+| Build | [`.github/workflows/release.yml`](.github/workflows/release.yml) |
+| Dockerfile | [`deploy/docker/Dockerfile`](deploy/docker/Dockerfile) |
+| Stack | [`deploy/compose/docker-compose.yml`](deploy/compose/docker-compose.yml) + [`.env`](deploy/compose/.env) |
+
+Docs:
+
+- [deploy/docs/deployment-guide.md](deploy/docs/deployment-guide.md) — Pi provisioning,
+  release flow, verification
+- [deploy/docs/portainer-stack-runbook.md](deploy/docs/portainer-stack-runbook.md) —
+  Portainer edge stacks, env var handling, auto-deploy
+- [deploy/docs/build-guide.md](deploy/docs/build-guide.md) — image internals, manual builds
+
+Legacy Kubernetes manifests remain in [setup/deployment/](setup/deployment/); they
+predate the Portainer setup and are unused.

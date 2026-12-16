@@ -1,0 +1,27 @@
+name: Deploy carport-service stack
+
+# Portainer does not parse the GitHub push payload to work out which files changed,
+# so the paths filter here is what keeps this webhook scoped to the stack's own files.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/compose/**"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Portainer stack update
+        env:
+          WEBHOOK: ${{ secrets.PORTAINER_WEBHOOK_CARPORT }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::notice::PORTAINER_WEBHOOK_CARPORT is not set - skipping. Portainer will still pick the change up on its next poll."
+            exit 0
+          fi
+          # The full URL must be one unbroken string; shell line continuation works for
+          # curl's flags but not inside a quoted value.
+          curl -X POST "$WEBHOOK" --fail --silent --show-error
+          echo "Portainer stack update triggered"

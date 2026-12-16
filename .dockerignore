@@ -1,11 +1,37 @@
-node_modules
-**/node_modules
-typings
-build
-.vscode
+# Version control
 .git
 .gitignore
+.github
+
+# IDE
+.vscode
+.idea
+
+# Build artifacts (rebuilt inside the container)
+node_modules
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+typings
+build
+
+# Runtime data (bind-mounted on the device, not baked in)
+storage
+
+# Deployment files (not needed inside the image; the Dockerfile itself is passed
+# with -f and does not need to be in the context)
+deploy
+
+# Legacy Kubernetes manifests and device provisioning assets
+setup
+
+# Documentation and tooling
+*.md
+.claude
+.scripts
+docs
+eslint.config.mjs
+thunder-tests
 jsconfig.json
 typings.json
-Dockerfile
 tools

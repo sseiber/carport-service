@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "carport-service/v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/sseiber/carport-service
+
+jobs:
+  release:
+    # Native arm64 runner (free for public repos). The Pi 4 is the only deploy
+    # target, and node-libgpiod is compiled from source by node-gyp - under QEMU on
+    # an amd64 runner that compile takes many minutes, so build on real arm64.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+            echo "Rebuilding carport-service at version $PKG_VERSION"
+          else
+            TAG_VERSION="${GITHUB_REF#refs/tags/carport-service/v}"
+            if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+              echo "::error::Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+              exit 1
+            fi
+            echo "version=$TAG_VERSION" >> "$GITHUB_OUTPUT"
+            echo "Releasing carport-service version $TAG_VERSION"
+          fi
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Built once and loaded locally so the smoke test runs the exact bytes that get
+      # pushed. The runner is arm64, so the image runs natively here.
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          platforms: linux/arm64
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The service cannot start without /dev/gpiochip0, so a /health probe is not
+      # possible on a runner. Loading the native addon is the check that matters:
+      # it proves node-gyp produced an arm64 binary that links against the libgpiod2
+      # in the slim runtime stage - the single most likely way this image breaks.
+      - name: Smoke test the image
+        run: |
+          docker run --rm --entrypoint node \
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }} \
+            -e "const g = require('node-libgpiod'); if (!g.version) { throw new Error('node-libgpiod loaded but reported no version'); } console.log('node-libgpiod ok, libgpiod version:', g.version);"
+
+      - name: Push
+        run: |
+          docker push ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          docker push ${{ env.IMAGE }}:latest
+
+      - name: Summary
+        run: |
+          {
+            echo "### carport-service ${{ steps.version.outputs.version }} published"
+            echo ""
+            echo '```'
+            echo "${{ env.IMAGE }}:${{ steps.version.outputs.version }}"
+            echo '```'
+            echo ""
+            echo "To deploy it, bump \`IMAGE_TAG\` in \`deploy/compose/.env\`:"
+            echo ""
+            echo '```bash'
+            echo "./.scripts/incVersion.sh --promote ${{ steps.version.outputs.version }} --commit --push"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

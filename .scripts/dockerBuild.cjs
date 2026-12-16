@@ -19,16 +19,22 @@ function log(message) {
 }
 
 async function execDockerBuild(workspaceName, dockerfile, dockerArch, dockerImage) {
+    // A multi-platform build (comma-separated platforms) cannot be loaded into the
+    // local image store; it must be pushed directly to the registry, and requires a
+    // container-driver buildx builder (see README). A single-platform build is
+    // loaded locally so it can be run/tested and pushed separately.
+    const isMultiPlatform = dockerArch.includes(',');
+
     const dockerArgs = [
         'buildx',
         'build',
         '--build-arg',
         `WORKSPACE_NAME=${workspaceName}`,
         '-f',
-        `docker/${dockerfile}`,
+        dockerfile,
         '--platform',
         dockerArch,
-        '--load',
+        isMultiPlatform ? '--push' : '--load',
         '-t',
         dockerImage,
         '.'
@@ -58,7 +64,8 @@ async function start() {
         const configFile = programOptions.configFile ?? `imageConfig.json`;
         const imageConfigFilePath = path.resolve(workspaceFolderPath, `configs`, configFile);
         const imageConfig = fse.readJSONSync(imageConfigFilePath);
-        const dockerfile = imageConfig.dockerfile ?? `Dockerfile`;
+        // Repo-relative path, e.g. deploy/docker/Dockerfile
+        const dockerfile = imageConfig.dockerfile ?? `deploy/docker/Dockerfile`;
         const dockerVersion = imageConfig.versionTag ?? process.env.npm_package_version ?? programOptions.imageVersion ?? 'latest';
         const dockerArch = `${imageConfig.arch}` ?? 'linux/amd64';
         const dockerImage = `${imageConfig.imageName}:${dockerVersion}`;
@@ -70,7 +77,9 @@ async function start() {
             await execDockerBuild(path.basename(workspaceFolderPath), dockerfile, dockerArch, dockerImage);
         }
 
-        if (programOptions.dockerPush) {
+        // A multi-platform build is pushed during the build step, so a separate push is
+        // neither needed nor possible (the image is not in the local store).
+        if (programOptions.dockerPush && !dockerArch.includes(',')) {
             await execDockerPush(dockerImage);
         }
 

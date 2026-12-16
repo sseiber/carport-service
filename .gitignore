@@ -54,6 +54,9 @@ jspm_packages/
 
 # dotenv environment variables file
 .env
+# The edge stack's .env holds its non-secret settings (image tag, host paths, port)
+# and is deployed from here - Portainer reads it straight out of Git
+!deploy/compose/.env
 
 # next.js build output
 .next
@@ -126,6 +129,10 @@ Thumbs.db
 
 # docs #
 docs/
+# The deploy docs are the runbooks for this service and ship with the repo. The
+# directory itself has to be re-included, not just the files: git does not descend
+# into an excluded directory, so a file-level negation alone would never match.
+!deploy/docs/
 main.conf.json
 child.conf.json
 

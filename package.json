@@ -15,10 +15,9 @@
         "build:schemas": "rm -f ./src/models/schemas/*.* && node ./.scripts/buildTypeSchemas.cjs --types-file ../src/models/carportTypes.ts",
         "clean": "tsc --build --clean && npm run clean:all",
         "clean:all": "./.scripts/clean-all.sh",
-        "dockerbuild": "npm run build && node ./.scripts/dockerBuild.cjs -b -p",
-        "preversion": "npm test",
-        "version": "npm run dockerbuild",
-        "postversion": "npm run dockerpush"
+        "dockerbuild": "node ./.scripts/dockerBuild.cjs -b -p",
+        "dockerpush": "node ./.scripts/dockerBuild.cjs -p",
+        "release": "./.scripts/incVersion.sh"
     },
     "keywords": [
         "automation",

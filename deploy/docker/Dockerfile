@@ -1,8 +1,16 @@
-# Multi-stage Dockerfile for Raspberry Pi 4 (ARM64/amd64v8)
-# Supports node-libgpiod with proper build dependencies
+# Multi-arch Dockerfile (linux/amd64, linux/arm64) for the Carport PLC service.
+#
+# node:22-bookworm is a manifest list, so buildx selects the correct base per
+# target platform - no arm64v8/* pinning, and the same Dockerfile builds natively
+# on the Pi or cross-builds from a workstation.
+#
+# node-libgpiod ships no prebuilt binaries: it is compiled from source by node-gyp
+# in the build stage, which is why the toolchain and libgpiod-dev live there and
+# only libgpiod2 is carried into the runtime stage. Because the compile happens
+# once per target platform, the resulting .node binary always matches its image.
 
 # Stage 1: Build stage with node-gyp and build tools
-FROM arm64v8/node:22-bookworm AS buildstage
+FROM node:22-bookworm AS buildstage
 
 # Install build dependencies for node-gyp and libgpiod
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -24,31 +32,28 @@ RUN ln -s /usr/bin/python3 /usr/bin/python || true
 ENV WORKINGDIR=/app
 WORKDIR ${WORKINGDIR}
 
-# Copy package files first for better caching
-COPY package*.json ${WORKINGDIR}/
+# Install deps first (manifest + lockfile) for better layer caching
+COPY package.json package-lock.json ${WORKINGDIR}/
 
 # Install all dependencies (including dev dependencies for building)
 RUN npm ci --verbose
 
 # Copy source files
-COPY eslint.config.mjs ${WORKINGDIR}/
 COPY tsconfig.json ${WORKINGDIR}/
 COPY src ${WORKINGDIR}/src
 
-# Build the TypeScript project
+# Build the TypeScript project. Linting is not run here - .github/workflows/ci.yml
+# lints every push, and repeating it per image build only slows the release.
 RUN npm run build
-
-# Run linting
-RUN npm run lint
 
 # Remove dev dependencies, keeping only production
 RUN npm prune --production
 
 # Clean up source files after build
-RUN rm -rf src tsconfig.json eslint.config.mjs
+RUN rm -rf src tsconfig.json
 
 # Stage 2: Runtime stage - minimal image for running
-FROM arm64v8/node:22-bookworm-slim AS runtime
+FROM node:22-bookworm-slim AS runtime
 
 # Install only runtime dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -58,10 +63,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 
-# Create non-root user for running the application
+# Non-root user, in gpio for /dev/gpiochip* and dialout for the TF-Luna UARTs
 RUN groupadd -g 997 gpio && \
     useradd -m -s /bin/bash plcuser && \
     usermod -aG gpio,dialout plcuser
+
+# Pre-create the storage dir owned by the app user so a fresh named volume inherits
+# writable ownership (garageDoorControllerConfig.json lives here)
+RUN mkdir -p /rpi-gd/data && chown -R plcuser:plcuser /rpi-gd
 
 ENV WORKINGDIR=/app
 WORKDIR ${WORKINGDIR}
@@ -74,8 +83,8 @@ COPY --from=buildstage --chown=plcuser:plcuser ${WORKINGDIR}/dist ${WORKINGDIR}/
 # Switch to non-root user
 USER plcuser
 
-# Expose application ports
-EXPOSE 9092 4334
+# Expose application port
+EXPOSE 9092
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
