@@ -29,7 +29,7 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 `GET /health` and `GET /version` (both unprefixed). Everything else is under `/api/v1`:
 
 - `POST /api/v1/control` — `{ "garageDoorId": 0, "action": "check" }`
-  - `garageDoorId` is zero-based (0, 1, 2)
+  - `garageDoorId` is zero-based (0, 1, 2); anything else is a 400
   - `action` is camelCase: `actuate | open | close | check | startMeasurement | stopMeasurement | getMeasurement`
   - `open`/`close` read the limit switches first and skip actuation if the door is
     already there. If neither switch reads (`unknown`) they do nothing. Otherwise they

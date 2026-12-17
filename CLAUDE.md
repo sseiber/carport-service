@@ -135,7 +135,8 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
 - `POST /api/v1/observe` - Start/stop data streaming
   - Body: `{ garageDoorId: number, observeTargets: { measurements: boolean, parserCommandResponse: boolean } }`
 - `POST /api/v1/control` - Control GPIO outputs and TF-Luna measurements
-  - Body: `{ garageDoorId: number, action: GarageDoorAction }`, `garageDoorId` zero-based
+  - Body: `{ garageDoorId: number, action: GarageDoorAction }`, `garageDoorId` zero-based.
+    A door id outside the configured doors is rejected with a 400 (also on `/observe`).
   - Actions are **camelCase** and schema-validated: `actuate`, `open`, `close`,
     `check`, `startMeasurement`, `stopMeasurement`, `getMeasurement`. Lowercased
     spellings are rejected with a 400.
