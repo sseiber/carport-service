@@ -110,7 +110,7 @@ three doors. Startup fails if a value is not a number or a GPIO pin is used twic
 | `DOOR{1,2,3}_ACTUATOR_PIN` | 16 / 18 / 19 | BCM pin driving the opener relay |
 | `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
 | `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
-| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `1` / `2` | TF-Luna UART |
+| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `4` / `5` | TF-Luna UART |
 | `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
 | `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
 | `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
@@ -130,6 +130,8 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
 - `GET /health` - Health check. **Unprefixed** - `health.ts` is wrapped in `fp()`
   without the inner-`register` trick `carport.ts` uses, so fastify-plugin's
   `skip-override` discards the autoload prefix.
+- `GET /version` - `{ name, version }` from `package.json`, to confirm which build is
+  deployed. Unprefixed for the same reason as `/health`.
 - `POST /api/v1/observe` - Start/stop data streaming
   - Body: `{ garageDoorId: number, observeTargets: { measurements: boolean, parserCommandResponse: boolean } }`
 - `POST /api/v1/control` - Control GPIO outputs and TF-Luna measurements
@@ -145,7 +147,7 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
 ## Hardware Requirements
 
 - Raspberry Pi with GPIO access (BCM2835 chip)
-- TF-Luna distance sensor on serial ports (/dev/ttyAMA0, /dev/ttyAMA1, /dev/ttyAMA2)
+- TF-Luna distance sensor on serial ports (/dev/ttyAMA0, /dev/ttyAMA4, /dev/ttyAMA5)
 - Garage1 control on GPIO pins 16 (actuate), 6 (down state), 3 (up state)
 - Garage2 control on GPIO pins 18 (actuate), 7 (down state), 4 (up state)
 - Garage3 control on GPIO pins 19 (actuate), 2 (down state), 5 (up state)

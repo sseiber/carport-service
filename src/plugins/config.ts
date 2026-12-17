@@ -81,14 +81,14 @@ const configSchema: JSONSchemaType<ICarportServiceEnv> = {
         DOOR2_ACTUATOR_PIN: integer(18),
         DOOR2_DOWN_PIN: integer(7),
         DOOR2_UP_PIN: integer(4),
-        DOOR2_SERIAL: text('/dev/ttyAMA1'),
+        DOOR2_SERIAL: text('/dev/ttyAMA4'),
         DOOR2_CLOSED_LIMIT: integer(328),
         DOOR2_OPEN_LIMIT: integer(85),
 
         DOOR3_ACTUATOR_PIN: integer(19),
         DOOR3_DOWN_PIN: integer(2),
         DOOR3_UP_PIN: integer(5),
-        DOOR3_SERIAL: text('/dev/ttyAMA2'),
+        DOOR3_SERIAL: text('/dev/ttyAMA5'),
         DOOR3_CLOSED_LIMIT: integer(328),
         DOOR3_OPEN_LIMIT: integer(85),
 

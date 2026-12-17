@@ -105,7 +105,7 @@ Nothing is copied onto the Pi. The door settings are variables in
 | `DOOR{1,2,3}_ACTUATOR_PIN` | 16 / 18 / 19 | BCM pin driving the opener relay |
 | `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
 | `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
-| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `1` / `2` | TF-Luna UART |
+| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `4` / `5` | TF-Luna UART |
 | `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
 | `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
 | `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
@@ -185,6 +185,7 @@ exists for one-off builds; CI is the normal path.
 
 ```bash
 curl http://<pi-host>:9092/health                   # -> Healthy
+curl http://<pi-host>:9092/version                  # -> {"name":"carport-service","version":"x.y.z"}
 docker logs -f carport-service                      # route table + GPIO init
 ```
 

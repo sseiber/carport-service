@@ -26,7 +26,7 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 
 ## API
 
-`GET /health` (unprefixed). Everything else is under `/api/v1`:
+`GET /health` and `GET /version` (both unprefixed). Everything else is under `/api/v1`:
 
 - `POST /api/v1/control` — `{ "garageDoorId": 0, "action": "check" }`
   - `garageDoorId` is zero-based (0, 1, 2)
