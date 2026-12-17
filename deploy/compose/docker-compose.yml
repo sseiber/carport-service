@@ -50,7 +50,7 @@ services:
       - DOOR3_OPEN_LIMIT=${DOOR3_OPEN_LIMIT:?set in .env}
       # Shared by all three doors
       - ACTUATOR_PULSE_MS=${ACTUATOR_PULSE_MS:?set in .env}
-      - DOOR_CHECK_DELAY_SEC=${DOOR_CHECK_DELAY_SEC:?set in .env}
+      - DOOR_TRAVEL_TIMEOUT_SEC=${DOOR_TRAVEL_TIMEOUT_SEC:?set in .env}
       - MOTION_MAX_SLOPE=${MOTION_MAX_SLOPE:?set in .env}
       - MOTION_JITTER_SLOPE=${MOTION_JITTER_SLOPE:?set in .env}
       - TFLUNA_BAUD_RATE=${TFLUNA_BAUD_RATE:?set in .env}
