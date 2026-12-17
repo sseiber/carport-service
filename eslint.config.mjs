@@ -127,7 +127,6 @@ export default defineConfig(
             'resources',
             '**/dist',
             'storage',
-            'thunder-tests',
             'setup',
             '.scripts',
             'src/models/schemas'
