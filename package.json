@@ -1,6 +1,6 @@
 {
     "name": "carport-service",
-    "version": "4.0.10",
+    "version": "4.0.11",
     "type": "module",
     "description": "Car Port garage door controller service",
     "engines": {
