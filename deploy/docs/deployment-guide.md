@@ -65,9 +65,8 @@ ls -l /dev/ttyAMA*        # which UARTs came up
 ls -l /dev/gpiochip*      # expect gpiochip0 (BCM2835)
 ```
 
-Whatever appears here must match two things: the `DOOR*_SERIAL` values in
-[`deploy/compose/.env`](../compose/.env), and the `serialPort` values inside
-`garageDoorControllerConfig.json`. If the stack names a device the host doesn't have,
+Whatever appears here must match the `DOOR*_SERIAL` values in
+[`deploy/compose/.env`](../compose/.env). If the stack names a device the host doesn't have,
 the container fails to start with a device-not-found error.
 
 **Release the serial ports.** Only one process may hold a TF-Luna UART:
@@ -96,24 +95,32 @@ sudo usermod -aG docker $USER                     # log out/in afterward
 sudo systemctl enable --now docker
 ```
 
-### 5. Place the device config on the host
+### 5. Door settings
 
-The stack bind-mounts `DATA_PATH` (default `/data`) **read-only** — the service
-only reads `garageDoorControllerConfig.json` from it and writes nothing. Copy this
-repo's copy onto the Pi:
+Nothing is copied onto the Pi. The door settings are variables in
+[`deploy/compose/.env`](../compose/.env) and reach the service with the stack:
 
-```bash
-sudo mkdir -p /data
-sudo cp garageDoorControllerConfig.json /data/
-sudo chmod 644 /data/garageDoorControllerConfig.json
-```
+| Variable | Default | Meaning |
+|---|---|---|
+| `DOOR{1,2,3}_ACTUATOR_PIN` | 16 / 18 / 19 | BCM pin driving the opener relay |
+| `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
+| `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
+| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `1` / `2` | TF-Luna UART |
+| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
+| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
+| `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
+| `DOOR_CHECK_DELAY_SEC` | 30 | Wait after a pulse before re-reading the switches |
+| `MOTION_MAX_SLOPE` | 25 | Motion model threshold |
+| `MOTION_JITTER_SLOPE` | 0.4 | Motion model threshold |
+| `TFLUNA_BAUD_RATE` | 115200 | TF-Luna serial speed |
+| `TFLUNA_SAMPLE_RATE` | 2 | TF-Luna samples per second |
 
-The canonical copy lives at [`deploy/compose/garageDoorControllerConfig.json`](../compose/garageDoorControllerConfig.json).
-Because the mount is read-only and the service never writes it, **Git is the backup** —
-there is no volume to snapshot. Edit it here, commit, and re-copy to the Pi.
+To change one, edit `.env`, commit and push: the stack redeploys with the new value.
+**Git is the backup** — there is no volume or file on the Pi to snapshot.
 
-> A read-only mount means ownership doesn't matter; the file only has to be readable.
-> That is why there is no `chown` dance for the container's non-root user.
+The compose file requires every door variable, so if Portainer ignores the `.env`
+(it does as soon as one stack variable is defined in its UI) the deploy fails with
+"required variable ... is missing a value" instead of running on stale values.
 
 ### 6. Install the Portainer edge agent
 
@@ -199,13 +206,15 @@ curl -X POST http://<pi-host>:9092/api/v1/control \
 **Confirm `check` and `getMeasurement` report sane values before driving a door.**
 
 `open` and `close` read the limit switches first and skip actuation when the door is
-already at the requested state, then wait `doorCheckDelaySec` and report the state
-actually reached — so those calls take roughly that long to return. `actuate` is the
-raw escape hatch: it pulses the relay unconditionally.
+already at the requested state. When neither switch reads, the door state is `unknown`
+and they refuse to actuate, because a pulse on a door that is still moving stops it
+short. Otherwise they pulse, wait `doorCheckDelaySec` and report the state actually
+reached — so those calls take roughly that long to return. `actuate` is the raw escape
+hatch: it pulses the relay unconditionally.
 
-> **Sensor limits:** `closedLimit` / `openLimit` are TF-Luna distance readings, not
+> **Sensor limits:** `DOOR*_CLOSED_LIMIT` / `DOOR*_OPEN_LIMIT` are TF-Luna distance readings, not
 > values you can guess. Take `getMeasurement` readings with each door fully open and
-> fully closed, set the limits from those, commit, re-copy to the Pi, and restart.
+> fully closed, set the limits in `deploy/compose/.env` from those, commit and push.
 
 ---
 

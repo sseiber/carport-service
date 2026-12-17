@@ -74,10 +74,6 @@ RUN groupadd -g 997 gpio && \
     useradd -m -s /bin/bash plcuser && \
     usermod -aG gpio,dialout plcuser
 
-# Pre-create the storage dir owned by the app user so a fresh named volume inherits
-# writable ownership (garageDoorControllerConfig.json lives here)
-RUN mkdir -p /data && chown -R plcuser:plcuser /data
-
 ENV WORKINGDIR=/app
 WORKDIR ${WORKINGDIR}
 

@@ -36,7 +36,7 @@ carport-service is a Node.js/TypeScript-based Programmable Logic Controller (PLC
 4. **Configuration System** (`src/plugins/config.ts`)
    - Environment-based configuration using `env-schema`
    - Loads `.env` files from `./configs/${NODE_ENV}.env`
-   - Reads device configuration from `garageDoorControllerConfig.json`
+   - Builds the three door configurations from `DOOR*` and shared variables
    - Decorates Fastify instance with config object
 
 ## Development Commands
@@ -94,72 +94,36 @@ not build and push an image from a laptop as a side effect.
 
 ## Configuration
 
-### Environment Variables (required)
+### Environment Variables
+
+Everything is an environment variable; there is no config file. Every variable has a
+default in `src/plugins/config.ts`, validated and type-coerced by `env-schema`.
 
 - `LOG_LEVEL`: Logging level (default: debug)
 - `PORT`: Server port (default: 9092)
-- `carportServiceStorage`: Data storage path (default: /data)
 
-### Device Configuration (`garageDoorControllerConfig.json`)
+Door settings. Pins, UART and distance limits are per door; the rest is shared by all
+three doors. Startup fails if a value is not a number or a GPIO pin is used twice.
 
-```json
-[
-  {
-    "actuatorPin": 16,
-    "downStatePin": 6,
-    "upStatePin": 3,
-    "actuatorPulseDurationMs": 300,
-    "doorCheckDelaySec": 20,
-    "motionModelConfig": {
-      "maxSlope": 25,
-      "jitterSlope": 0.4
-    },
-    "tfLunaConfig": {
-      "closedLimit": 328,
-      "openLimit": 85,
-      "serialPort": "/dev/ttyAMA0",
-      "baudRate": 115200,
-      "sampleRate": 2
-    }
-  },
-  {
-    "actuatorPin": 18,
-    "downStatePin": 7,
-    "upStatePin": 4,
-    "actuatorPulseDurationMs": 300,
-    "doorCheckDelaySec": 20,
-    "motionModelConfig": {
-      "maxSlope": 25,
-      "jitterSlope": 0.4
-    },
-    "tfLunaConfig": {
-      "closedLimit": 328,
-      "openLimit": 85,
-      "serialPort": "/dev/ttyAMA1",
-      "baudRate": 115200,
-      "sampleRate": 2
-    }
-  },
-  {
-    "actuatorPin": 19,
-    "downStatePin": 2,
-    "upStatePin": 5,
-    "actuatorPulseDurationMs": 300,
-    "doorCheckDelaySec": 20,
-    "motionModelConfig": {
-      "maxSlope": 25,
-      "jitterSlope": 0.4
-    },
-    "tfLunaConfig": {
-      "closedLimit": 328,
-      "openLimit": 85,
-      "serialPort": "/dev/ttyAMA2",
-      "baudRate": 115200,
-      "sampleRate": 2
-    }
-  }
-]
-```
+| Variable | Default | Meaning |
+|---|---|---|
+| `DOOR{1,2,3}_ACTUATOR_PIN` | 16 / 18 / 19 | BCM pin driving the opener relay |
+| `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
+| `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
+| `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `1` / `2` | TF-Luna UART |
+| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
+| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
+| `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
+| `DOOR_CHECK_DELAY_SEC` | 30 | Wait after a pulse before re-reading the switches |
+| `MOTION_MAX_SLOPE` | 25 | Motion model threshold |
+| `MOTION_JITTER_SLOPE` | 0.4 | Motion model threshold |
+| `TFLUNA_BAUD_RATE` | 115200 | TF-Luna serial speed |
+| `TFLUNA_SAMPLE_RATE` | 2 | TF-Luna samples per second |
+
+In deployment these come from `deploy/compose/.env`. The compose file marks every door
+variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores the
+`.env` instead of silently running on the built-in defaults. Local development reads
+`configs/${NODE_ENV}.env`.
 
 ## API Endpoints
 
@@ -174,8 +138,9 @@ not build and push an image from a laptop as a side effect.
     `check`, `startMeasurement`, `stopMeasurement`, `getMeasurement`. Lowercased
     spellings are rejected with a 400.
   - `open`/`close` name a target state: they `check()` the limit switches first, skip
-    actuation when the door is already there, then wait `doorCheckDelaySec` and return
-    the state actually reached. `actuate` pulses the relay unconditionally.
+    actuation when the door is already there, and refuse to actuate when neither
+    switch reads (state `unknown`). Otherwise they pulse, wait `doorCheckDelaySec` and
+    return the state actually reached. `actuate` pulses the relay unconditionally.
 
 ## Hardware Requirements
 
@@ -222,9 +187,8 @@ Portainer Edge Stack, pulled from this repo. See `deploy/docs/deployment-guide.m
 - Releasing and deploying are two separate commits, in that order: promoting an
   `IMAGE_TAG` before the Release workflow publishes it makes the agent pull a
   nonexistent image.
-- `/data` is a **read-only bind mount**, not a named volume. The service only
-  reads `garageDoorControllerConfig.json` from it and writes nothing, so there is no
-  runtime state to back up - Git is the backup, and the canonical copy lives at
-  `deploy/compose/garageDoorControllerConfig.json`.
+- No volumes and no files on the Pi: the service keeps no runtime state, and the door
+  settings are variables in `deploy/compose/.env`, so a settings change is a commit
+  that redeploys the stack. Git is the backup.
 - The Kubernetes manifests still in `./setup/deployment/` predate Portainer and are
   unused.

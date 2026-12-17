@@ -20,8 +20,7 @@ Environment (the Pi)  →  Edge Group (deployment target)  →  Edge Stack (this
 - **Edge Stack** — `docker compose up` pushed remotely. Point it at an Edge Group; the
   agent applies it on its next check-in.
 - **Edge Configurations** — distributes *files* (not containers) to a known host path.
-  The scale-up path if you ever want `garageDoorControllerConfig.json` pushed from
-  Portainer instead of copied by hand.
+  Not used here: this service takes all its settings from the stack's `.env`.
 
 ---
 
@@ -122,15 +121,13 @@ Release workflow has published it makes the agent pull an image that doesn't exi
 
 ## Volumes on edge devices
 
-This stack uses a **bind mount** (`${DATA_PATH}:/data:ro`), not a named volume.
-On an edge device the data path should be visible and editable on the host — you can
-`cat` and edit the config in place over SSH. Named volumes hide data under
-`/var/lib/docker/volumes/` behind a Compose project-name prefix, which is the right
-call for database state but the wrong one here.
+This stack has **no volumes**. The service keeps no runtime state and reads no files:
+every setting, including the per-door pins and limits, is a variable in the `.env`
+beside the compose file. There is nothing on the device to back up — Git is the backup.
 
-The mount is read-only because the service only reads its config and writes nothing,
-so **there is no runtime state to back up** — Git is the backup for
-`garageDoorControllerConfig.json`.
+If a service here ever does need host data, prefer a bind mount to a named volume: on
+an edge device the data should be visible and editable on the host, and named volumes
+hide it under `/var/lib/docker/volumes/` behind a Compose project-name prefix.
 
 ---
 

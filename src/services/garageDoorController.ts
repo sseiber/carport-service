@@ -263,8 +263,8 @@ export class GarageDoorController {
     // open() and close() name a target state, they are not raw button presses. The
     // opener has a single momentary input, so pulsing it on a door that is already at
     // the target drives it the wrong way - a 'close' on a closed door opens it. Read
-    // the limit switches first and actuate only when the door is somewhere else, then
-    // wait doorCheckDelaySec and report the state it actually reached.
+    // the limit switches first and actuate only when the door is known to be at the
+    // opposite end, then wait doorCheckDelaySec and report the state it actually reached.
     private async moveGarageDoor(target: GarageDoorStatus): Promise<GarageDoorStatus> {
         try {
             const currentStatus = this.check();
@@ -277,10 +277,12 @@ export class GarageDoorController {
 
             if (currentStatus === GarageDoorStatus.Unknown) {
                 // Neither limit switch is engaged, so the door is part way through its
-                // travel (or a switch is unwired). A pulse still moves it, but the
-                // opener decides which way, so the post-move check below is the only
-                // thing that can say where it ended up.
-                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} state is unknown, actuating anyway - the opener determines the direction`);
+                // travel or a switch is not reporting. The opener decides which way a
+                // pulse moves it, and a pulse on a door that is still moving stops it
+                // short, so do not guess. 'actuate' is the deliberate override.
+                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} state is unknown, refusing to actuate for ${target} - use the actuate action to pulse the opener`);
+
+                return currentStatus;
             }
 
             await this.actuateGarageDoor();

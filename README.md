@@ -13,7 +13,7 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 
 - Clone this repository
 - `npm i`
-- Put environment variables in `./configs/development.env`
+- Put environment variables in `./configs/development.env` (door settings default to the production wiring; see [CLAUDE.md](CLAUDE.md))
 - Run (F5)
 
 ## Development
@@ -32,8 +32,9 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
   - `garageDoorId` is zero-based (0, 1, 2)
   - `action` is camelCase: `actuate | open | close | check | startMeasurement | stopMeasurement | getMeasurement`
   - `open`/`close` read the limit switches first and skip actuation if the door is
-    already there, then wait `doorCheckDelaySec` and report the state reached.
-    `actuate` pulses the relay unconditionally.
+    already there. If neither switch reads (`unknown`) they do nothing. Otherwise they
+    pulse, wait `doorCheckDelaySec` and report the state reached. `actuate` pulses the
+    relay unconditionally.
 - `POST /api/v1/observe` — toggle measurement/parser streaming
 
 The service logs its full route table at startup, which is the quickest way to confirm

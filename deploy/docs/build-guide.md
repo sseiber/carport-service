@@ -71,8 +71,8 @@ The version tag comes from `package.json`.
 
 ## Running it
 
-The service needs `/dev/gpiochip0` and the TF-Luna UARTs passed through, plus
-`garageDoorControllerConfig.json` readable at `carportServiceStorage`. Use the stack:
+The service needs `/dev/gpiochip0` and the TF-Luna UARTs passed through, and its door
+settings as environment variables from `deploy/compose/.env`. Use the stack:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up -d
@@ -83,7 +83,8 @@ docker compose -f deploy/compose/docker-compose.yml up -d
 - `NODE_ENV` — node environment (development/production)
 - `LOG_LEVEL` — logging level (debug/info/warn/error)
 - `PORT` — application port (default: 9092)
-- `carportServiceStorage` — config path, read-only (default: /data)
+- `DOOR*` and shared door settings — pins, UARTs, limits and timing; see
+  [deployment-guide.md](./deployment-guide.md), step 5
 - `TZ` — container timezone
 
 ## Troubleshooting
@@ -92,7 +93,9 @@ docker compose -f deploy/compose/docker-compose.yml up -d
   group GID to the Dockerfile's.
 - **Serial port busy** — a getty or ModemManager is holding the UART; see
   [deployment-guide.md](./deployment-guide.md), step 3.
-- **Container won't start, config error** — `garageDoorControllerConfig.json` is not at
-  `DATA_PATH` on the host; see [deployment-guide.md](./deployment-guide.md), step 5.
+- **Deploy fails with "required variable ... is missing a value"** — the stack did not
+  get `deploy/compose/.env`; see [deployment-guide.md](./deployment-guide.md), step 5.
+- **Container exits at startup with an `envConfig` error** — a door setting is not a
+  number, or one GPIO pin is assigned twice.
 - **Device not found** — the stack names a `/dev/ttyAMA*` the host doesn't have.
   Reconcile `ls -l /dev/ttyAMA*` with `DOOR*_SERIAL` in `deploy/compose/.env`.
