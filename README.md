@@ -35,6 +35,8 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
     already there. If neither switch reads (`unknown`) they do nothing. Otherwise they
     pulse, wait `doorCheckDelaySec` and report the state reached. `actuate` pulses the
     relay unconditionally.
+  - `getMeasurement` returns the TF-Luna reading as `data.distance` in cm (`0` means
+    the signal was too weak to trust), with the limit-switch state in `data.status`.
 - `POST /api/v1/observe` — toggle measurement/parser streaming
 
 The service logs its full route table at startup, which is the quickest way to confirm

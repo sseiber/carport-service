@@ -16,6 +16,7 @@ import {
     TFLunaSetBaudRatePrefix,
     TFLunaSetSampleRateCommand,
     TFLunaSetSampleRatePrefix,
+    TFLunaSoftResetCommand,
     TFLunaSoftResetPrefix,
     TFLunaGetVersionCommand,
     TFLunaGetVersionPrefix,
@@ -23,6 +24,7 @@ import {
     ITFLunaRestoreDefaultSettingsResponse,
     ITFLunaSaveCurrentSettingsResponse,
     ITFLunaResponse,
+    ITFLunaSoftResetResponse,
     ITFLunaBaudResponse,
     ITFLunaSampleRateResponse,
     ITFLunaVersionResponse,
@@ -40,6 +42,15 @@ import { TFLunaResponseParser } from './tfLunaResponseParser.js';
 import { sleep } from '../utils/index.js';
 
 const ServiceName = 'GarageDoorController';
+
+// The TF-Luna answers a command within a few tens of milliseconds
+const TFLunaResponseTimeoutMs = 2000;
+// After a soft reset the sensor reboots and ignores commands until it is back
+const TFLunaResetSettleMs = 5000;
+
+interface ITFLunaResponseWaiter {
+    resolve: (response: ITFLunaResponse) => void;
+}
 
 export class GarageDoorController {
     public static createGarageDoorController(server: FastifyInstance, garageDoorId: number, garageDoorControllerConfig: IGarageDoorControllerConfig): GarageDoorController {
@@ -93,6 +104,7 @@ export class GarageDoorController {
     private serialPort: SerialPort | null = null;
     private tfLunaResponseParser: TFLunaResponseParser | null = null;
     private tfLunaStatus: ITFLunaStatus;
+    private tfLunaResponseWaiters = new Map<number, ITFLunaResponseWaiter[]>();
 
     constructor(
         server: FastifyInstance,
@@ -201,13 +213,24 @@ export class GarageDoorController {
         }
     }
 
-    public async getTFLunaMeasurement(): Promise<void> {
-        if (this.tfLunaStatus.sampleRate === 0) {
-            await this.writeTFLunaCommand(Buffer.from(TFLunaMeasurementPrefix.concat([0x00])));
+    // Returns the distance in cm, waiting for the sensor's measurement frame.
+    //
+    // A reading of 0 means the sensor's signal was too weak or saturated to trust
+    // (see parseTriggerResponse), not that the door is 0 cm away.
+    public async getTFLunaMeasurement(): Promise<number> {
+        if (!this.serialPort?.isOpen) {
+            throw new Error(`The TF-Luna serial port for garage door ${this.garageDoorId} is not open`);
         }
-        else {
-            this.server.log.info({ tags: [ServiceName] }, `Measurement is already running`);
+
+        if (this.tfLunaStatus.sampleRate !== 0) {
+            // Continuous measurement is running, so the latest frame is at most one
+            // sample period old. A trigger command is ignored in this mode.
+            return this.tfLunaStatus.measurement;
         }
+
+        const response = await this.sendTFLunaCommand<ITFLunaMeasureResponse>(TFLunaMeasurementCommand, Buffer.from(TFLunaMeasurementPrefix.concat([0x00])));
+
+        return response.distCm;
     }
 
     public async actuate(): Promise<GarageDoorStatus> {
@@ -321,76 +344,91 @@ export class GarageDoorController {
     }
 
     private portError(err: Error): void {
-        this.server.log.error({ tags: [ServiceName] }, `Serialport Error: ${err.message}`);
+        this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Serialport Error: ${err.message}`);
     }
 
     private portOpen(): void {
-        this.server.log.info({ tags: [ServiceName] }, `Serialport open`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Serialport open`);
     }
 
     private portClosed(): void {
-        this.server.log.info({ tags: [ServiceName] }, `Serialport closed`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Serialport closed`);
     }
 
     private tfLunaResponseParserHandler(data: ITFLunaResponse): void {
         const commandId = data?.commandId;
         if (commandId) {
+            // Hand the response to every sendTFLunaCommand() call waiting on it
+            const waiters = this.tfLunaResponseWaiters.get(commandId);
+            if (waiters) {
+                this.tfLunaResponseWaiters.delete(commandId);
+                for (const waiter of waiters) {
+                    waiter.resolve(data);
+                }
+            }
+
             switch (commandId) {
                 case TFLunaRestoreDefaultSettingsCommand: {
                     this.tfLunaStatus.restoreDefaultSettingsStatus = (data as ITFLunaRestoreDefaultSettingsResponse).status;
 
-                    this.server.log.info({ tags: [ServiceName] }, `Response: restore default settings: ${this.tfLunaStatus.restoreDefaultSettingsStatus}`);
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: restore default settings: ${this.tfLunaStatus.restoreDefaultSettingsStatus}`);
                     break;
                 }
 
                 case TFLunaSaveCurrentSettingsCommand: {
                     this.tfLunaStatus.saveCurrentSettingsStatus = (data as ITFLunaSaveCurrentSettingsResponse).status;
 
-                    this.server.log.info({ tags: [ServiceName] }, `Response: save current settings: ${this.tfLunaStatus.saveCurrentSettingsStatus}`);
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: save current settings: ${this.tfLunaStatus.saveCurrentSettingsStatus}`);
+                    break;
+                }
+
+                case TFLunaSoftResetCommand: {
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: soft reset: ${(data as ITFLunaSoftResetResponse).status}`);
                     break;
                 }
 
                 case TFLunaSetBaudRateCommand: {
                     this.tfLunaStatus.baudRate = (data as ITFLunaBaudResponse).baudRate;
 
-                    this.server.log.info({ tags: [ServiceName] }, `Response: current baudRate: ${this.tfLunaStatus.baudRate}`);
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: current baudRate: ${this.tfLunaStatus.baudRate}`);
                     break;
                 }
 
                 case TFLunaSetSampleRateCommand: {
                     this.tfLunaStatus.sampleRate = (data as ITFLunaSampleRateResponse).sampleRate;
 
-                    this.server.log.info({ tags: [ServiceName] }, `Response: set sample rate: ${this.tfLunaStatus.sampleRate}`);
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: set sample rate: ${this.tfLunaStatus.sampleRate}`);
                     break;
                 }
 
                 case TFLunaGetVersionCommand: {
                     this.tfLunaStatus.version = (data as ITFLunaVersionResponse).version;
 
-                    this.server.log.info({ tags: [ServiceName] }, `Response: get current version: ${this.tfLunaStatus.version}`);
+                    this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: get current version: ${this.tfLunaStatus.version}`);
                     break;
                 }
 
                 case TFLunaMeasurementCommand: {
                     const tfLunaResponse = (data as ITFLunaMeasureResponse);
                     this.tfLunaStatus.measurement = tfLunaResponse.distCm;
+
                     this.motionModel.input([tfLunaResponse.seq, tfLunaResponse.distCm]);
 
                     if (this.activeObserveTargets[ObserveTarget.Measurements]) {
-                        this.server.log.info({ tags: [ServiceName] }, `Response: measurement: ${this.tfLunaStatus.measurement}, motion: ${this.motion}`);
+                        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Response: measurement: ${this.tfLunaStatus.measurement}, motion: ${this.motion}`);
                     }
 
                     break;
                 }
 
                 default: {
-                    this.server.log.debug({ tags: [ServiceName] }, `Response: unknown response: ${commandId}`);
+                    this.server.log.debug({ tags: [ServiceName] }, `${this.garageDoorId} Response: unknown response: ${commandId}`);
                     break;
                 }
             }
         }
         else {
-            this.server.log.error({ tags: [ServiceName] }, `Response: received unknown response data...`);
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Response: received unknown response data...`);
         }
     }
 
@@ -431,84 +469,148 @@ export class GarageDoorController {
         });
     }
 
+    // Each of these sends one command and waits for the sensor to acknowledge it. A
+    // sensor that does not answer is logged and skipped, so a missing or faulty
+    // TF-Luna never stops the door's GPIO control from coming up.
+
     // @ts-expect-error (future control method)
     private async restoreTFLunaSettings(): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Restore default settings`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Restore default settings`);
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaRestoreDefaultSettingsPrefix.concat([0x00])));
-
-        await sleep(2000);
+        try {
+            await this.sendTFLunaCommand(TFLunaRestoreDefaultSettingsCommand, Buffer.from(TFLunaRestoreDefaultSettingsPrefix.concat([0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during restoreTFLunaSettings: ${(ex as Error).message}`);
+        }
     }
 
     private async saveTFLunaSettings(): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Save current settings`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Save current settings`);
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaSaveCurrentSettingsPrefix.concat([0x00])));
-
-        await sleep(2000);
+        try {
+            await this.sendTFLunaCommand(TFLunaSaveCurrentSettingsCommand, Buffer.from(TFLunaSaveCurrentSettingsPrefix.concat([0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during saveTFLunaSettings: ${(ex as Error).message}`);
+        }
     }
 
     private async resetTFLuna(): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Soft reset`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Soft reset`);
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaSoftResetPrefix.concat([0x00])));
+        try {
+            await this.sendTFLunaCommand(TFLunaSoftResetCommand, Buffer.from(TFLunaSoftResetPrefix.concat([0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during resetTFLuna: ${(ex as Error).message}`);
+        }
 
-        await sleep(5000);
+        // The acknowledgement arrives before the reboot does. This wait is for the
+        // sensor to come back, so it stays a fixed delay.
+        await sleep(TFLunaResetSettleMs);
     }
 
     private async setTFLunaBaudRate(baudRate = 115_200): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Set baud rate request with value: ${baudRate}`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Set baud rate request with value: ${baudRate}`);
 
         const data1 = (baudRate & 0xFF);
         const data2 = (baudRate & 0xFF_00) >> 8;
         const data3 = (baudRate & 0x00_FF_00_00) >> 16;
         const data4 = (baudRate & 0xFF_00_00_00) >> 24;
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaSetBaudRatePrefix.concat([data1, data2, data3, data4, 0x00])));
-
-        await sleep(2000);
+        try {
+            await this.sendTFLunaCommand(TFLunaSetBaudRateCommand, Buffer.from(TFLunaSetBaudRatePrefix.concat([data1, data2, data3, data4, 0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during setTFLunaBaudRate: ${(ex as Error).message}`);
+        }
     }
 
     private async setTFLunaSampleRate(sampleRate: number): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Set sample rate request with value: ${sampleRate}`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Set sample rate request with value: ${sampleRate}`);
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaSetSampleRatePrefix.concat([sampleRate, 0x00, 0x00])));
-
-        await sleep(2000);
+        try {
+            await this.sendTFLunaCommand(TFLunaSetSampleRateCommand, Buffer.from(TFLunaSetSampleRatePrefix.concat([sampleRate, 0x00, 0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during setTFLunaSampleRate: ${(ex as Error).message}`);
+        }
     }
 
     private async getTFLunaVersion(): Promise<void> {
-        this.server.log.info({ tags: [ServiceName] }, `Get version request`);
+        this.server.log.info({ tags: [ServiceName] }, `${this.garageDoorId} Get version request`);
 
-        await this.writeTFLunaCommand(Buffer.from(TFLunaGetVersionPrefix.concat([0x00])));
+        try {
+            await this.sendTFLunaCommand(TFLunaGetVersionCommand, Buffer.from(TFLunaGetVersionPrefix.concat([0x00])));
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Error during getTFLunaVersion: ${(ex as Error).message}`);
+        }
+    }
 
-        await sleep(2000);
+    // Writes a command and resolves with the sensor's response to it. The response
+    // arrives later on the serial port and is matched by command id in
+    // tfLunaResponseParserHandler. Rejects if the port is closed, the write fails, or
+    // no response arrives in time - a caller is never left waiting forever.
+    private async sendTFLunaCommand<T extends ITFLunaResponse = ITFLunaResponse>(commandId: number, writeData: Buffer, timeoutMs = TFLunaResponseTimeoutMs): Promise<T> {
+        if (!this.serialPort?.isOpen) {
+            throw new Error(`The TF-Luna serial port for garage door ${this.garageDoorId} is not open`);
+        }
+
+        const { promise, resolve, reject } = Promise.withResolvers<ITFLunaResponse>();
+        const waiter: ITFLunaResponseWaiter = { resolve };
+        const timer = setTimeout(() => {
+            reject(new Error(`The TF-Luna for garage door ${this.garageDoorId} did not answer command 0x${commandId.toString(16)} within ${timeoutMs}ms`));
+        }, timeoutMs);
+
+        const waiters = this.tfLunaResponseWaiters.get(commandId) ?? [];
+        this.tfLunaResponseWaiters.set(commandId, [...waiters, waiter]);
+
+        try {
+            // Awaited together so a timeout is caught even while the write is stalled
+            const [, response] = await Promise.all([this.writeTFLunaCommand(writeData), promise]);
+
+            return response as T;
+        }
+        finally {
+            clearTimeout(timer);
+
+            // Already removed if the response arrived; this covers timeout and write failure
+            const remaining = (this.tfLunaResponseWaiters.get(commandId) ?? []).filter(item => item !== waiter);
+            if (remaining.length > 0) {
+                this.tfLunaResponseWaiters.set(commandId, remaining);
+            }
+            else {
+                this.tfLunaResponseWaiters.delete(commandId);
+            }
+        }
     }
 
     private async writeTFLunaCommand(writeData: Buffer): Promise<void> {
-        try {
-            await new Promise<void>((resolve, reject) => {
-                this.serialPort?.write(writeData, (writeError) => {
-                    if (writeError) {
-                        this.server.log.error({ tags: [ServiceName] }, `Serial port write error: ${writeError.message}`);
+        await new Promise<void>((resolve, reject) => {
+            const serialPort = this.serialPort;
+            if (!serialPort) {
+                return reject(new Error('The serial port has not been opened'));
+            }
 
-                        return reject(writeError);
+            serialPort.write(writeData, (writeError) => {
+                if (writeError) {
+                    this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Serial port write error: ${writeError.message}`);
+
+                    return reject(writeError);
+                }
+
+                serialPort.drain((drainError) => {
+                    if (drainError) {
+                        this.server.log.error({ tags: [ServiceName] }, `${this.garageDoorId} Serial port drain error: ${drainError.message}`);
+
+                        return reject(drainError);
                     }
 
-                    this.serialPort?.drain((drainError) => {
-                        if (drainError) {
-                            this.server.log.error({ tags: [ServiceName] }, `Serial port drain error: ${drainError.message}`);
-
-                            return reject(drainError);
-                        }
-
-                        return resolve();
-                    });
+                    return resolve();
                 });
             });
-        }
-        catch (ex) {
-            this.server.log.error({ tags: [ServiceName] }, `Serial port write error: ${(ex as Error).message}`);
-        }
+        });
     }
 }

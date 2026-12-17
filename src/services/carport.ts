@@ -50,12 +50,13 @@ class CarportService {
 
             let garageDoorId = GarageDoorId1;
             for (const garageDoorControllerConfig of garageDoorControllerConfigs) {
-                const garageDoorController = GarageDoorController.createGarageDoorController(server, garageDoorId++, garageDoorControllerConfig);
-
-                await garageDoorController.init();
-
-                garageDoorControllers.push(garageDoorController);
+                garageDoorControllers.push(GarageDoorController.createGarageDoorController(server, garageDoorId++, garageDoorControllerConfig));
             }
+
+            // Each door has its own serial port and sensor, so bring them up together.
+            // Most of a door's start-up is waiting for its TF-Luna to reboot. init()
+            // logs and absorbs its own failures, so one bad sensor does not stop the rest.
+            await Promise.all(garageDoorControllers.map(async garageDoorController => garageDoorController.init()));
 
             return new CarportService(server, garageDoorControllers);
         }
@@ -115,6 +116,7 @@ class CarportService {
         try {
             let message;
             let status = GarageDoorStatus.Unknown;
+            let distance: number | undefined;
 
             switch (controlRequest.action) {
                 case GarageDoorAction.Actuate: {
@@ -150,7 +152,9 @@ class CarportService {
                 }
 
                 case GarageDoorAction.GetMeasurement: {
-                    await this.garageDoorControllers[controlRequest.garageDoorId].getTFLunaMeasurement();
+                    distance = await this.garageDoorControllers[controlRequest.garageDoorId].getTFLunaMeasurement();
+                    status = this.garageDoorControllers[controlRequest.garageDoorId].check();
+                    message = `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} was processed with distance ${distance}cm, status ${status}`;
                     break;
                 }
 
@@ -162,7 +166,8 @@ class CarportService {
 
             response.message = message ?? `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} was processed with status ${status}`;
             response.data = {
-                status
+                status,
+                ...(distance === undefined ? {} : { distance })
             };
 
             this.server.log.info({ tags: [ServiceName] }, response.message);

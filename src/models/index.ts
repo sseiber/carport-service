@@ -25,6 +25,7 @@ export {
     TFLunaSetBaudRatePrefix,
     TFLunaSetSampleRateCommand,
     TFLunaSetSampleRatePrefix,
+    TFLunaSoftResetCommand,
     TFLunaSoftResetPrefix,
     TFLunaGetVersionCommand,
     TFLunaGetVersionPrefix,

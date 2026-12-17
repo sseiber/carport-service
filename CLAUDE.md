@@ -143,6 +143,9 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
     actuation when the door is already there, and refuse to actuate when neither
     switch reads (state `unknown`). Otherwise they pulse, wait `doorCheckDelaySec` and
     return the state actually reached. `actuate` pulses the relay unconditionally.
+  - `getMeasurement` waits for the TF-Luna's reading and returns it as
+    `data.distance` in cm, alongside the limit-switch `data.status`. It fails after 2s
+    if the sensor does not answer. `0` means the signal was too weak to trust.
 
 ## Hardware Requirements
 
