@@ -14,21 +14,47 @@ services:
     privileged: true
     devices:
       - /dev/gpiochip0:/dev/gpiochip0 # actuator relays + door state pins
-      - ${DOOR1_SERIAL:-/dev/ttyAMA0}:${DOOR1_SERIAL:-/dev/ttyAMA0} # TF-Luna, door 1
-      - ${DOOR2_SERIAL:-/dev/ttyAMA1}:${DOOR2_SERIAL:-/dev/ttyAMA1} # TF-Luna, door 2
-      - ${DOOR3_SERIAL:-/dev/ttyAMA2}:${DOOR3_SERIAL:-/dev/ttyAMA2} # TF-Luna, door 3
-    volumes:
-      # A bind mount, not a named volume: on an edge device the data path should be
-      # visible and editable on the host (the runbook's reasoning). Read-only because
-      # the service only ever reads garageDoorControllerConfig.json from here - it
-      # writes nothing, so there is no runtime state to persist or back up.
-      - ${DATA_PATH:-/data}:/data:ro
+      - ${DOOR1_SERIAL:?set in .env}:${DOOR1_SERIAL:?set in .env} # TF-Luna, door 1
+      - ${DOOR2_SERIAL:?set in .env}:${DOOR2_SERIAL:?set in .env} # TF-Luna, door 2
+      - ${DOOR3_SERIAL:?set in .env}:${DOOR3_SERIAL:?set in .env} # TF-Luna, door 3
+    # No volumes: the service keeps no state and reads no files. Every setting is an
+    # environment variable from the .env beside this file.
     environment:
       - NODE_ENV=production
       - TZ=${TZ:-America/Los_Angeles}
       - PORT=${PORT:-9092}
       - LOG_LEVEL=${LOG_LEVEL:-info}
-      - carportServiceStorage=/data
+      # The door settings have no fallback here on purpose. If Portainer ignores the
+      # .env (it does as soon as one stack variable is defined in its UI), the deploy
+      # fails loudly instead of running on values nobody is editing.
+      # Door 1: wiring (BCM pin numbers), UART and TF-Luna distance limits in cm
+      - DOOR1_ACTUATOR_PIN=${DOOR1_ACTUATOR_PIN:?set in .env}
+      - DOOR1_DOWN_PIN=${DOOR1_DOWN_PIN:?set in .env}
+      - DOOR1_UP_PIN=${DOOR1_UP_PIN:?set in .env}
+      - DOOR1_SERIAL=${DOOR1_SERIAL:?set in .env}
+      - DOOR1_CLOSED_LIMIT=${DOOR1_CLOSED_LIMIT:?set in .env}
+      - DOOR1_OPEN_LIMIT=${DOOR1_OPEN_LIMIT:?set in .env}
+      # Door 2: wiring (BCM pin numbers), UART and TF-Luna distance limits in cm
+      - DOOR2_ACTUATOR_PIN=${DOOR2_ACTUATOR_PIN:?set in .env}
+      - DOOR2_DOWN_PIN=${DOOR2_DOWN_PIN:?set in .env}
+      - DOOR2_UP_PIN=${DOOR2_UP_PIN:?set in .env}
+      - DOOR2_SERIAL=${DOOR2_SERIAL:?set in .env}
+      - DOOR2_CLOSED_LIMIT=${DOOR2_CLOSED_LIMIT:?set in .env}
+      - DOOR2_OPEN_LIMIT=${DOOR2_OPEN_LIMIT:?set in .env}
+      # Door 3: wiring (BCM pin numbers), UART and TF-Luna distance limits in cm
+      - DOOR3_ACTUATOR_PIN=${DOOR3_ACTUATOR_PIN:?set in .env}
+      - DOOR3_DOWN_PIN=${DOOR3_DOWN_PIN:?set in .env}
+      - DOOR3_UP_PIN=${DOOR3_UP_PIN:?set in .env}
+      - DOOR3_SERIAL=${DOOR3_SERIAL:?set in .env}
+      - DOOR3_CLOSED_LIMIT=${DOOR3_CLOSED_LIMIT:?set in .env}
+      - DOOR3_OPEN_LIMIT=${DOOR3_OPEN_LIMIT:?set in .env}
+      # Shared by all three doors
+      - ACTUATOR_PULSE_MS=${ACTUATOR_PULSE_MS:?set in .env}
+      - DOOR_CHECK_DELAY_SEC=${DOOR_CHECK_DELAY_SEC:?set in .env}
+      - MOTION_MAX_SLOPE=${MOTION_MAX_SLOPE:?set in .env}
+      - MOTION_JITTER_SLOPE=${MOTION_JITTER_SLOPE:?set in .env}
+      - TFLUNA_BAUD_RATE=${TFLUNA_BAUD_RATE:?set in .env}
+      - TFLUNA_SAMPLE_RATE=${TFLUNA_SAMPLE_RATE:?set in .env}
     ports:
       - "${PORT:-9092}:${PORT:-9092}"
     # The image has no wget or curl, so Node asks its own health route
