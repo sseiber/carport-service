@@ -52,6 +52,97 @@ interface ITFLunaResponseWaiter {
     resolve: (response: ITFLunaResponse) => void;
 }
 
+// How often the limit switches are read while a door travels, and how often the
+// TF-Luna is sampled alongside them (every Nth switch read)
+const DoorPollIntervalMs = 250;
+const DoorDistanceSampleEveryPolls = 2;
+// A door that has not left its starting limit switch by now did not respond to the pulse
+const DoorStartGraceMs = 6000;
+// After a pulse, or when first looking at a door that is between its ends, watch for
+// this long before deciding which way it is moving
+const DoorObserveMs = 2000;
+// Which way a door is moving is judged from the change in distance over this window.
+// A full travel is about 250cm in 12s of visible movement, so a moving door covers
+// roughly 30cm in the window; a few cm either way is sensor jitter.
+const DoorMotionWindowMs = 1500;
+const DoorMotionMinSpanMs = 1000;
+const DoorMovingCm = 6;
+const DoorStillCm = 3;
+// Near the closed end the TF-Luna stops seeing the door well before the limit switch
+// engages: the reading sits at the closed distance while the door is still moving.
+// A flat reading there says nothing, so wait this long for the door to either reach
+// the switch or come back into view before treating it as stopped.
+const DoorBlindWaitMs = 10_000;
+const DoorEndMarginCm = 15;
+// A door is stalled when its distance moves less than this over the window while it
+// is clear of the blind zone
+const DoorStallWindowMs = 3000;
+const DoorStallMaxTravelCm = 4;
+// The most times one open/close request will press the button. Stop, start and one
+// correction cover every opener; needing more means the door is not doing what the
+// pulses ask, and the answer to that is to stop pressing.
+const DoorMaxSeekPulses = 3;
+// After a limit switch engages, let the door settle before taking the reading that
+// tunes that end's distance, and move the stored distance this far toward it
+const DoorSettleMs = 1000;
+const DoorLimitLearningRate = 0.25;
+
+export enum GarageDoorMoveResult {
+    // The door was already at the requested end; nothing was pulsed
+    AlreadyThere = 'alreadyThere',
+    // The limit switch for the requested end engaged
+    Reached = 'reached',
+    // The door is between its ends and there is no distance sensor to see which way
+    // it is moving, so nothing was pulsed
+    Refused = 'refused',
+    // An actuate arrived while the door was being followed
+    Interrupted = 'interrupted',
+    // A request for the other end arrived and took over this door
+    Superseded = 'superseded',
+    // The opener was pulsed but the door never left its starting limit switch
+    DidNotMove = 'didNotMove',
+    // The door was on its way and then stopped part way. Nothing more was pulsed.
+    Stalled = 'stalled',
+    // The door was on its way and then turned back by itself, which is what an opener
+    // does when its safety beam is broken or it meets an obstruction. Nothing more
+    // was pulsed.
+    Reversed = 'reversed',
+    // The pulses did not get the door moving toward the requested end
+    GaveUp = 'gaveUp',
+    // The requested end was not reached within doorTravelTimeoutSec of the last pulse
+    TimedOut = 'timedOut',
+    Failed = 'failed'
+}
+
+export interface IGarageDoorLimits {
+    closedLimit: number;
+    openLimit: number;
+}
+
+export interface IGarageDoorMoveResult {
+    status: GarageDoorStatus;
+    result: GarageDoorMoveResult;
+    pulses?: number;
+    travelTimeMs?: number;
+    distance?: number;
+}
+
+interface IGarageDoorMovement {
+    target: GarageDoorStatus;
+    interrupted: boolean;
+    superseded: boolean;
+    // True once the door is known to be travelling toward the target
+    confirmed: boolean;
+    promise?: Promise<IGarageDoorMoveResult>;
+}
+
+interface IDistanceSample {
+    at: number;
+    distCm: number;
+}
+
+type DoorMotion = 'toward' | 'away' | 'still' | 'blind' | 'pending';
+
 export class GarageDoorController {
     public static createGarageDoorController(server: FastifyInstance, garageDoorId: number, garageDoorControllerConfig: IGarageDoorControllerConfig): GarageDoorController {
         server.log.info({ tags: [ServiceName] }, `Initializing garage door id:${garageDoorId}`);
@@ -105,6 +196,8 @@ export class GarageDoorController {
     private tfLunaResponseParser: TFLunaResponseParser | null = null;
     private tfLunaStatus: ITFLunaStatus;
     private tfLunaResponseWaiters = new Map<number, ITFLunaResponseWaiter[]>();
+    private movement: IGarageDoorMovement | null = null;
+    private learnedLimits: IGarageDoorLimits;
 
     constructor(
         server: FastifyInstance,
@@ -127,6 +220,10 @@ export class GarageDoorController {
         };
         this.garageDoorId = garageDoorId;
         this.garageDoorControllerConfig = garageDoorControllerConfig;
+        this.learnedLimits = {
+            closedLimit: garageDoorControllerConfig.tfLunaConfig.closedLimit,
+            openLimit: garageDoorControllerConfig.tfLunaConfig.openLimit
+        };
         this.tfLunaStatus = {
             restoreDefaultSettingsStatus: 0,
             saveCurrentSettingsStatus: 0,
@@ -233,41 +330,59 @@ export class GarageDoorController {
         return response.distCm;
     }
 
+    // The TF-Luna distances for the door fully closed and fully open. They start from
+    // the configured values and are tuned from real readings each time a limit switch
+    // confirms the door reached that end. Held in memory: a restart returns to the
+    // configured values.
+    public get limits(): IGarageDoorLimits {
+        return {
+            closedLimit: Math.round(this.learnedLimits.closedLimit),
+            openLimit: Math.round(this.learnedLimits.openLimit)
+        };
+    }
+
+    // A raw button press. If open() or close() is waiting on this door, the pulse
+    // stops or reverses it, so that wait is told to give up and report where the door is.
     public async actuate(): Promise<GarageDoorStatus> {
-        let status = GarageDoorStatus.Unknown;
+        if (this.movement) {
+            this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} actuated while moving to ${this.movement.target}, interrupting that move`);
+
+            this.movement.interrupted = true;
+        }
 
         try {
             await this.actuateGarageDoor();
-
-            status = GarageDoorStatus.Unknown;
         }
         catch (ex) {
             this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller actuate control: ${(ex as Error).message}`);
         }
 
-
-        return status;
+        return this.readDoorStatus();
     }
 
-    public async open(): Promise<GarageDoorStatus> {
+    public async open(): Promise<IGarageDoorMoveResult> {
         return this.moveGarageDoor(GarageDoorStatus.Open);
     }
 
-    public async close(): Promise<GarageDoorStatus> {
+    public async close(): Promise<IGarageDoorMoveResult> {
         return this.moveGarageDoor(GarageDoorStatus.Closed);
     }
 
     public check(): GarageDoorStatus {
+        return this.readDoorStatus(true);
+    }
+
+    private readDoorStatus(log = false): GarageDoorStatus {
         let status = GarageDoorStatus.Unknown;
 
         try {
-            this.server.log.info({ tags: [ServiceName] }, `Reading GPIO value`);
-
             const valueDown = this.downState.getValue();
-            this.server.log.info({ tags: [ServiceName] }, `GPIO pin state ${this.garageDoorControllerConfig.downStatePin} has value ${valueDown}`);
-
             const valueUp = this.upState.getValue();
-            this.server.log.info({ tags: [ServiceName] }, `GPIO pin state ${this.garageDoorControllerConfig.upStatePin} has value ${valueUp}`);
+
+            if (log) {
+                this.server.log.info({ tags: [ServiceName] }, `GPIO pin state ${this.garageDoorControllerConfig.downStatePin} has value ${valueDown}`);
+                this.server.log.info({ tags: [ServiceName] }, `GPIO pin state ${this.garageDoorControllerConfig.upStatePin} has value ${valueUp}`);
+            }
 
             if (valueDown === LowGpioState) {
                 status = GarageDoorStatus.Closed;
@@ -283,51 +398,357 @@ export class GarageDoorController {
         return status;
     }
 
-    // open() and close() name a target state, they are not raw button presses. The
-    // opener has a single momentary input, so pulsing it on a door that is already at
-    // the target drives it the wrong way - a 'close' on a closed door opens it. Read
-    // the limit switches first and actuate only when the door is known to be at the
-    // opposite end, then wait doorCheckDelaySec and report the state it actually reached.
-    private async moveGarageDoor(target: GarageDoorStatus): Promise<GarageDoorStatus> {
+    // open() and close() name a goal, they are not raw button presses. The opener has
+    // one momentary input whose effect depends on what the door is doing: it starts a
+    // resting door, and stops or reverses a moving one. So a goal is reached by
+    // watching the door and pressing only when what it is doing is not what is wanted.
+    //
+    // A request for the other end while a door is being followed takes over: the
+    // earlier request ends as 'superseded' and this one seeks its own goal.
+    private async moveGarageDoor(target: GarageDoorStatus): Promise<IGarageDoorMoveResult> {
+        const active = this.movement;
+        if (active) {
+            if (active.target === target && active.promise) {
+                // A second request for the move already under way waits on the same result
+                return active.promise;
+            }
+
+            this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} is being moved to ${active.target}, a request for ${target} takes over`);
+
+            active.interrupted = true;
+            active.superseded = true;
+            await active.promise;
+
+            // Another request may have got in while the earlier one wound up
+            if (this.movement) {
+                return this.moveGarageDoor(target);
+            }
+
+            // The earlier request had the door heading for the other end, so it is
+            // moving away from this goal unless it has already arrived there
+            return this.startGarageDoorMovement(target, active.confirmed);
+        }
+
+        return this.startGarageDoorMovement(target, false);
+    }
+
+    private async startGarageDoorMovement(target: GarageDoorStatus, movingAway: boolean): Promise<IGarageDoorMoveResult> {
+        const currentStatus = this.check();
+
+        if (currentStatus === target) {
+            this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} is already ${target}, skipping actuation`);
+
+            return {
+                status: currentStatus,
+                result: GarageDoorMoveResult.AlreadyThere
+            };
+        }
+
+        if (currentStatus === GarageDoorStatus.Unknown && !this.serialPort?.isOpen) {
+            // Between the ends, and no distance sensor to see which way the door is
+            // going. A pulse could send it either way, so do not guess. 'actuate' is
+            // the deliberate override.
+            this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} is between its ends and has no distance sensor, refusing to actuate for ${target} - use the actuate action to pulse the opener`);
+
+            return {
+                status: currentStatus,
+                result: GarageDoorMoveResult.Refused
+            };
+        }
+
+        const movement: IGarageDoorMovement = {
+            target,
+            interrupted: false,
+            superseded: false,
+            confirmed: false
+        };
+        this.movement = movement;
+
+        movement.promise = this.runGarageDoorMovement(movement, currentStatus, movingAway && currentStatus === GarageDoorStatus.Unknown);
+
+        return movement.promise;
+    }
+
+    private async runGarageDoorMovement(movement: IGarageDoorMovement, startStatus: GarageDoorStatus, movingAway: boolean): Promise<IGarageDoorMoveResult> {
         try {
-            const currentStatus = this.check();
+            return await this.seekGarageDoorGoal(movement, startStatus, movingAway);
+        }
+        catch (ex) {
+            this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller ${movement.target} control: ${(ex as Error).message}`);
 
-            if (currentStatus === target) {
-                this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} is already ${target}, skipping actuation`);
+            return {
+                status: this.readDoorStatus(),
+                result: GarageDoorMoveResult.Failed
+            };
+        }
+        finally {
+            if (this.movement === movement) {
+                this.movement = null;
+            }
+        }
+    }
 
-                return currentStatus;
+    // Gets the door to the goal and returns the moment its limit switch engages. Only
+    // this request waits: every other request, for this door or another, is served
+    // meanwhile.
+    //
+    // Until the door is confirmed to be heading for the goal, each look at it ends one
+    // of three ways: it is heading there (confirm, and stop pressing), it is heading
+    // the other way or standing still (press), or it cannot be seen (wait). Once it is
+    // confirmed, nothing more is pressed whatever happens. If the door then stops or
+    // turns back, something other than this service did that - the opener's safety
+    // beam, an obstruction, a person at the wall button - and pressing again would be
+    // overriding it. The request ends and reports what it saw.
+    private async seekGarageDoorGoal(movement: IGarageDoorMovement, startStatus: GarageDoorStatus, movingAway: boolean): Promise<IGarageDoorMoveResult> {
+        const goal = movement.target;
+        const farEnd = goal === GarageDoorStatus.Open ? GarageDoorStatus.Closed : GarageDoorStatus.Open;
+        const timeoutMs = this.garageDoorControllerConfig.doorTravelTimeoutSec * 1000;
+        const startedAt = Date.now();
+
+        let samples: IDistanceSample[] = [];
+        let distance: number | undefined;
+        let sensorAvailable = true;
+        let poll = 0;
+        let pulses = 0;
+        // When the door was last pulsed, or first looked at
+        let watchingSince = startedAt;
+        // The last pulse was given to a door resting on the far limit switch
+        let pulsedAtFarEnd = false;
+        // The door has been seen off the far limit switch since the last pulse
+        let departed = startStatus !== farEnd;
+
+        const finish = (status: GarageDoorStatus, result: GarageDoorMoveResult, travelTimeMs = Date.now() - startedAt): IGarageDoorMoveResult => {
+            const level = result === GarageDoorMoveResult.Reached ? 'info' : 'warn';
+
+            this.server.log[level]({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} move to ${goal} ended: ${result}, status ${status}, ${pulses} pulse(s), after ${(travelTimeMs / 1000).toFixed(1)}s`);
+
+            return {
+                status,
+                result,
+                pulses,
+                travelTimeMs,
+                ...(distance === undefined ? {} : { distance })
+            };
+        };
+
+        // Returns false when this request has already pressed as often as it may
+        const pulse = async (reason: string, atFarEnd = false): Promise<boolean> => {
+            if (pulses >= DoorMaxSeekPulses) {
+                return false;
             }
 
-            if (currentStatus === GarageDoorStatus.Unknown) {
-                // Neither limit switch is engaged, so the door is part way through its
-                // travel or a switch is not reporting. The opener decides which way a
-                // pulse moves it, and a pulse on a door that is still moving stops it
-                // short, so do not guess. 'actuate' is the deliberate override.
-                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} state is unknown, refusing to actuate for ${target} - use the actuate action to pulse the opener`);
-
-                return currentStatus;
-            }
+            pulses++;
+            this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} seeking ${goal}: ${reason}, pulse ${pulses}`);
 
             await this.actuateGarageDoor();
 
-            const doorCheckDelaySec = this.garageDoorControllerConfig.doorCheckDelaySec;
+            watchingSince = Date.now();
+            pulsedAtFarEnd = atFarEnd;
+            departed = !atFarEnd;
+            samples = [];
 
-            this.server.log.info({ tags: [ServiceName] }, `Waiting ${doorCheckDelaySec}s for garage door ${this.garageDoorId} to finish travel`);
+            return true;
+        };
 
-            await sleep(doorCheckDelaySec * 1000);
+        if (startStatus === farEnd) {
+            await pulse(`door is ${farEnd}`, true);
+        }
+        else if (movingAway) {
+            await pulse(`door is heading for ${farEnd}`);
+        }
 
-            const finalStatus = this.check();
-            if (finalStatus !== target) {
-                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} was asked to be ${target} but reports ${finalStatus}`);
+        for (;;) {
+            await sleep(DoorPollIntervalMs);
+
+            const status = this.readDoorStatus();
+
+            if (status === goal) {
+                // Travel time ends when the switch engages, not after the settle wait below
+                const travelTimeMs = Date.now() - startedAt;
+
+                distance = await this.learnLimit(goal) ?? distance;
+
+                return finish(status, GarageDoorMoveResult.Reached, travelTimeMs);
             }
 
-            return finalStatus;
+            if (movement.interrupted) {
+                return finish(status, movement.superseded ? GarageDoorMoveResult.Superseded : GarageDoorMoveResult.Interrupted);
+            }
+
+            const watchedMs = Date.now() - watchingSince;
+            if (watchedMs >= timeoutMs) {
+                return finish(status, GarageDoorMoveResult.TimedOut);
+            }
+
+            if (sensorAvailable && poll++ % DoorDistanceSampleEveryPolls === 0) {
+                try {
+                    const distCm = await this.getTFLunaMeasurement();
+                    if (distCm > 0) {
+                        distance = distCm;
+                        samples.push({ at: Date.now(), distCm });
+                    }
+                }
+                catch (ex) {
+                    // The limit switches still say when the door arrives
+                    sensorAvailable = false;
+
+                    this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} distance is unavailable while moving: ${(ex as Error).message}`);
+                }
+            }
+
+            if (status === farEnd) {
+                if (movement.confirmed || (pulses > 0 && departed)) {
+                    // It left this end and has come back to it
+                    return finish(status, GarageDoorMoveResult.Reversed);
+                }
+
+                if (pulses > 0 && watchedMs >= DoorStartGraceMs) {
+                    return finish(status, GarageDoorMoveResult.DidNotMove);
+                }
+
+                if (pulses === 0) {
+                    await pulse(`door is ${farEnd}`, true);
+                }
+
+                continue;
+            }
+
+            departed = true;
+
+            if (!movement.confirmed && pulsedAtFarEnd) {
+                // It was resting on the far switch, was pulsed, and has left the switch:
+                // the only way off that switch is toward the goal
+                movement.confirmed = true;
+            }
+
+            const motion = sensorAvailable ? this.classifyDoorMotion(samples, goal, watchingSince) : 'blind';
+
+            if (movement.confirmed) {
+                if (motion === 'away') {
+                    return finish(status, GarageDoorMoveResult.Reversed);
+                }
+
+                if (this.isStalled(samples)) {
+                    return finish(status, GarageDoorMoveResult.Stalled);
+                }
+
+                continue;
+            }
+
+            if (!sensorAvailable) {
+                // Between the ends with nothing to say which way the door is going
+                return finish(status, pulses === 0 ? GarageDoorMoveResult.Refused : GarageDoorMoveResult.GaveUp);
+            }
+
+            if (motion === 'toward') {
+                movement.confirmed = true;
+
+                continue;
+            }
+
+            if (watchedMs < DoorObserveMs || motion === 'pending') {
+                continue;
+            }
+
+            if (motion === 'blind' && watchedMs < DoorBlindWaitMs) {
+                continue;
+            }
+
+            const reason = motion === 'away' ? `door is heading for ${farEnd}` : 'door is standing still';
+            if (!await pulse(reason)) {
+                return finish(status, GarageDoorMoveResult.GaveUp);
+            }
         }
-        catch (ex) {
-            this.server.log.error({ tags: [ServiceName] }, `Error during garage door controller ${target} control: ${(ex as Error).message}`);
+    }
+
+    // Which way the door is moving relative to the goal, from the distance readings
+    // taken since it was last pulsed. Distance grows as the door closes.
+    private classifyDoorMotion(samples: IDistanceSample[], goal: GarageDoorStatus, since: number): DoorMotion {
+        const latest = samples.at(-1);
+        if (!latest) {
+            return 'pending';
         }
 
-        return GarageDoorStatus.Unknown;
+        // Skip the first moments after a pulse, while the door is still changing speed
+        const window = samples.filter(sample => sample.at >= since + 500 && latest.at - sample.at <= DoorMotionWindowMs);
+        if (window.length < 2 || latest.at - window[0].at < DoorMotionMinSpanMs) {
+            return 'pending';
+        }
+
+        const closingCm = latest.distCm - window[0].distCm;
+        const towardGoalCm = goal === GarageDoorStatus.Closed ? closingCm : -closingCm;
+
+        if (towardGoalCm >= DoorMovingCm) {
+            return 'toward';
+        }
+
+        if (towardGoalCm <= -DoorMovingCm) {
+            return 'away';
+        }
+
+        if (Math.abs(closingCm) >= DoorStillCm) {
+            return 'pending';
+        }
+
+        const farthest = Math.max(...window.map(sample => sample.distCm));
+
+        return farthest >= this.learnedLimits.closedLimit - DoorEndMarginCm ? 'blind' : 'still';
+    }
+
+    // True when the door has sat still, clear of the blind zone, for the whole stall window
+    private isStalled(samples: IDistanceSample[]): boolean {
+        const latest = samples.at(-1);
+        if (!latest || latest.at - samples[0].at < DoorStallWindowMs) {
+            return false;
+        }
+
+        const window = samples.filter(sample => latest.at - sample.at <= DoorStallWindowMs).map(sample => sample.distCm);
+        const nearest = Math.min(...window);
+        const farthest = Math.max(...window);
+
+        return farthest < this.learnedLimits.closedLimit - DoorEndMarginCm
+            && farthest - nearest < DoorStallMaxTravelCm;
+    }
+
+    // The limit switch has just confirmed which end the door is at, so the TF-Luna
+    // reading taken now is what that end really measures. Move the stored distance
+    // part of the way toward it: one odd reading barely shifts it, and a few cycles
+    // settle it on the door's true value.
+    private async learnLimit(end: GarageDoorStatus): Promise<number | undefined> {
+        try {
+            await sleep(DoorSettleMs);
+
+            const distCm = await this.getTFLunaMeasurement();
+            if (distCm <= 0) {
+                return undefined;
+            }
+
+            const key = end === GarageDoorStatus.Closed ? 'closedLimit' : 'openLimit';
+            const previous = this.learnedLimits[key];
+            // Kept unrounded so that small corrections still add up over several cycles
+            const tuned = previous + DoorLimitLearningRate * (distCm - previous);
+
+            const limits = {
+                ...this.learnedLimits,
+                [key]: tuned
+            };
+            if (limits.openLimit >= limits.closedLimit) {
+                this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} ${end} reading ${distCm}cm would put the open distance at or beyond the closed distance, ignoring it`);
+
+                return distCm;
+            }
+
+            this.learnedLimits = limits;
+
+            this.server.log.info({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} ${end} at ${distCm}cm, ${key} ${previous.toFixed(1)} -> ${tuned.toFixed(1)}`);
+
+            return distCm;
+        }
+        catch (ex) {
+            this.server.log.warn({ tags: [ServiceName] }, `Garage door ${this.garageDoorId} could not read the ${end} distance: ${(ex as Error).message}`);
+
+            return undefined;
+        }
     }
 
     private async actuateGarageDoor(): Promise<void> {

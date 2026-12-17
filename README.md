@@ -31,10 +31,14 @@ openers, TF-Luna distance sensing over serial, and a Fastify REST API.
 - `POST /api/v1/control` — `{ "garageDoorId": 0, "action": "check" }`
   - `garageDoorId` is zero-based (0, 1, 2); anything else is a 400
   - `action` is camelCase: `actuate | open | close | check | startMeasurement | stopMeasurement | getMeasurement`
-  - `open`/`close` read the limit switches first and skip actuation if the door is
-    already there. If neither switch reads (`unknown`) they do nothing. Otherwise they
-    pulse, wait `doorCheckDelaySec` and report the state reached. `actuate` pulses the
-    relay unconditionally.
+  - `open`/`close` name a goal. The door is watched and pulsed only when it is not
+    heading there, and the call returns when the goal's limit switch engages. A request
+    for the other end takes over a door that is already moving. If a door that was on
+    its way turns back or stops (safety beam, obstruction), nothing more is pulsed and
+    `data.result` says `reversed` or `stalled`. Other requests are served meanwhile.
+    `actuate` pulses the relay unconditionally. Full details in [CLAUDE.md](CLAUDE.md).
+  - The closed/open distances are tuned in memory from real readings each time a limit
+    switch confirms an end; `data.limits` reports them.
   - `getMeasurement` returns the TF-Luna reading as `data.distance` in cm (`0` means
     the signal was too weak to trust), with the limit-switch state in `data.status`.
 - `POST /api/v1/observe` — toggle measurement/parser streaming

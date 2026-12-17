@@ -106,10 +106,10 @@ Nothing is copied onto the Pi. The door settings are variables in
 | `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
 | `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
 | `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `4` / `5` | TF-Luna UART |
-| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
-| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
+| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | Starting TF-Luna reading in cm, door closed |
+| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | Starting TF-Luna reading in cm, door open |
 | `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
-| `DOOR_CHECK_DELAY_SEC` | 30 | Wait after a pulse before re-reading the switches |
+| `DOOR_TRAVEL_TIMEOUT_SEC` | 30 | Longest `open`/`close` follow a door before giving up |
 | `MOTION_MAX_SLOPE` | 25 | Motion model threshold |
 | `MOTION_JITTER_SLOPE` | 0.4 | Motion model threshold |
 | `TFLUNA_BAUD_RATE` | 115200 | TF-Luna serial speed |
@@ -206,16 +206,21 @@ curl -X POST http://<pi-host>:9092/api/v1/control \
 
 **Confirm `check` and `getMeasurement` report sane values before driving a door.**
 
-`open` and `close` read the limit switches first and skip actuation when the door is
-already at the requested state. When neither switch reads, the door state is `unknown`
-and they refuse to actuate, because a pulse on a door that is still moving stops it
-short. Otherwise they pulse, wait `doorCheckDelaySec` and report the state actually
-reached — so those calls take roughly that long to return. `actuate` is the raw escape
-hatch: it pulses the relay unconditionally.
+`open` and `close` name a goal, not a button press. The service watches the door and
+pulses the opener only when the door is not heading for the goal, then returns as soon
+as the goal's limit switch engages — about 20 seconds for a full travel. A `close` sent
+while a door is opening takes over and brings it back down. `data.result` in the
+response says how it ended.
 
-> **Sensor limits:** `DOOR*_CLOSED_LIMIT` / `DOOR*_OPEN_LIMIT` are TF-Luna distance readings, not
-> values you can guess. Take `getMeasurement` readings with each door fully open and
-> fully closed, set the limits in `deploy/compose/.env` from those, commit and push.
+If a door that was on its way turns back or stops by itself, the service does not pulse
+again: that is the opener's safety beam or an obstruction, and the result is `reversed`
+or `stalled`. `actuate` is the raw escape hatch: it pulses the relay unconditionally.
+
+> **Sensor limits:** `DOOR*_CLOSED_LIMIT` / `DOOR*_OPEN_LIMIT` are starting values for the
+> TF-Luna distance with each door closed and open. The service tunes them from real
+> readings every time a limit switch confirms an end, and reports the current values as
+> `data.limits`. The tuned values live in memory, so after a few cycles copy them into
+> `deploy/compose/.env` if you want a restart to begin from them.
 
 ---
 

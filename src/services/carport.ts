@@ -12,7 +12,7 @@ import {
     IServiceResponse
 } from '../models/index.js';
 import { exMessage } from '../utils/index.js';
-import { GarageDoorController } from './garageDoorController.js';
+import { GarageDoorController, GarageDoorMoveResult } from './garageDoorController.js';
 import { PluginName as ConfigPluginName } from '../plugins/config.js';
 
 export const ServiceName = 'carportService';
@@ -121,6 +121,7 @@ class CarportService {
             let message;
             let status = GarageDoorStatus.Unknown;
             let distance: number | undefined;
+            let details: Record<string, unknown> = {};
 
             switch (controlRequest.action) {
                 case GarageDoorAction.Actuate: {
@@ -128,13 +129,25 @@ class CarportService {
                     break;
                 }
 
-                case GarageDoorAction.Open: {
-                    status = await this.garageDoorControllers[controlRequest.garageDoorId].open();
-                    break;
-                }
-
+                case GarageDoorAction.Open:
                 case GarageDoorAction.Close: {
-                    status = await this.garageDoorControllers[controlRequest.garageDoorId].close();
+                    const garageDoorController = this.garageDoorControllers[controlRequest.garageDoorId];
+                    const move = controlRequest.action === GarageDoorAction.Open
+                        ? await garageDoorController.open()
+                        : await garageDoorController.close();
+
+                    status = move.status;
+                    distance = move.distance;
+                    details = {
+                        result: move.result,
+                        ...(move.pulses === undefined ? {} : { pulses: move.pulses }),
+                        ...(move.travelTimeMs === undefined ? {} : { travelTimeMs: move.travelTimeMs }),
+                        limits: garageDoorController.limits
+                    };
+                    message = `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} ended with result ${move.result}, status ${status}`;
+                    if (move.result === GarageDoorMoveResult.Reversed) {
+                        message += ' - the door turned back by itself, which is what the opener does when its safety beam is broken or it meets an obstruction. Nothing more was pulsed.';
+                    }
                     break;
                 }
 
@@ -158,6 +171,9 @@ class CarportService {
                 case GarageDoorAction.GetMeasurement: {
                     distance = await this.garageDoorControllers[controlRequest.garageDoorId].getTFLunaMeasurement();
                     status = this.garageDoorControllers[controlRequest.garageDoorId].check();
+                    details = {
+                        limits: this.garageDoorControllers[controlRequest.garageDoorId].limits
+                    };
                     message = `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} was processed with distance ${distance}cm, status ${status}`;
                     break;
                 }
@@ -171,7 +187,8 @@ class CarportService {
             response.message = message ?? `Carport request for garageDoorId ${controlRequest.garageDoorId}, action ${controlRequest.action} was processed with status ${status}`;
             response.data = {
                 status,
-                ...(distance === undefined ? {} : { distance })
+                ...(distance === undefined ? {} : { distance }),
+                ...details
             };
 
             this.server.log.info({ tags: [ServiceName] }, response.message);

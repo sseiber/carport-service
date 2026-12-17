@@ -111,10 +111,10 @@ three doors. Startup fails if a value is not a number or a GPIO pin is used twic
 | `DOOR{1,2,3}_DOWN_PIN` | 6 / 7 / 2 | BCM pin of the closed limit switch |
 | `DOOR{1,2,3}_UP_PIN` | 3 / 4 / 5 | BCM pin of the open limit switch |
 | `DOOR{1,2,3}_SERIAL` | `/dev/ttyAMA0` / `4` / `5` | TF-Luna UART |
-| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | TF-Luna reading in cm, door closed |
-| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | TF-Luna reading in cm, door open |
+| `DOOR{1,2,3}_CLOSED_LIMIT` | 328 | Starting TF-Luna reading in cm, door closed |
+| `DOOR{1,2,3}_OPEN_LIMIT` | 85 | Starting TF-Luna reading in cm, door open |
 | `ACTUATOR_PULSE_MS` | 300 | Relay pulse length |
-| `DOOR_CHECK_DELAY_SEC` | 30 | Wait after a pulse before re-reading the switches |
+| `DOOR_TRAVEL_TIMEOUT_SEC` | 30 | Longest `open`/`close` follow a door before giving up |
 | `MOTION_MAX_SLOPE` | 25 | Motion model threshold |
 | `MOTION_JITTER_SLOPE` | 0.4 | Motion model threshold |
 | `TFLUNA_BAUD_RATE` | 115200 | TF-Luna serial speed |
@@ -140,10 +140,34 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
   - Actions are **camelCase** and schema-validated: `actuate`, `open`, `close`,
     `check`, `startMeasurement`, `stopMeasurement`, `getMeasurement`. Lowercased
     spellings are rejected with a 400.
-  - `open`/`close` name a target state: they `check()` the limit switches first, skip
-    actuation when the door is already there, and refuse to actuate when neither
-    switch reads (state `unknown`). Otherwise they pulse, wait `doorCheckDelaySec` and
-    return the state actually reached. `actuate` pulses the relay unconditionally.
+  - `open`/`close` name a goal, not a button press. They return as soon as the goal's
+    limit switch engages, and only that request waits - other requests are served
+    while a door moves.
+    - Already there: nothing is pulsed.
+    - Otherwise the door is watched (limit switches four times a second, TF-Luna twice)
+      and pulsed only when it is not heading for the goal: resting at the other end,
+      standing still part way, or travelling the wrong way. At most 3 pulses a request.
+    - A request for the other end while a door is being followed takes over; the
+      earlier request ends as `superseded`. A repeat of the same request shares the
+      result.
+    - Once the door is confirmed heading for the goal, nothing more is pulsed. If it
+      then turns back (`reversed`) or stops (`stalled`), the opener's safety beam, an
+      obstruction or a person did that, and the request ends without overriding it.
+    - `data.result`: `reached`, `alreadyThere`, `superseded`, `interrupted` (an
+      `actuate` arrived), `reversed`, `stalled`, `didNotMove`, `gaveUp`, `timedOut`
+      (`DOOR_TRAVEL_TIMEOUT_SEC` since the last pulse), `refused` (between the ends
+      with no distance sensor). `data.pulses`, `data.travelTimeMs` and `data.distance`
+      are included when known.
+    - Near the closed end the TF-Luna cannot see the door (the reading sits at the
+      closed distance for the last ~7s of travel), so a flat reading there is treated
+      as "cannot tell", not "stopped".
+  - `actuate` pulses the relay unconditionally and ends any `open`/`close` waiting on
+    that door as `interrupted`.
+  - The closed and open distances start from `DOOR*_CLOSED_LIMIT` / `DOOR*_OPEN_LIMIT`
+    and are tuned a quarter of the way toward the real reading each time a limit switch
+    confirms that end. `data.limits` reports the current values. They are held in
+    memory on purpose - the limit switches are the authority - so a restart returns to
+    the configured values.
   - `getMeasurement` waits for the TF-Luna's reading and returns it as
     `data.distance` in cm, alongside the limit-switch `data.status`. It fails after 2s
     if the sensor does not answer. `0` means the signal was too weak to trust.

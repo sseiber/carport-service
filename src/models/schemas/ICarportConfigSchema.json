@@ -27,7 +27,7 @@
         "actuatorPulseDurationMs": {
           "type": "number"
         },
-        "doorCheckDelaySec": {
+        "doorTravelTimeoutSec": {
           "type": "number"
         },
         "downStatePin": {
@@ -48,7 +48,7 @@
         "downStatePin",
         "upStatePin",
         "actuatorPulseDurationMs",
-        "doorCheckDelaySec",
+        "doorTravelTimeoutSec",
         "motionModelConfig",
         "tfLunaConfig"
       ],

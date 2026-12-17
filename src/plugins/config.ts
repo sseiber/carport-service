@@ -46,7 +46,7 @@ interface ICarportServiceEnv {
     DOOR3_OPEN_LIMIT: number;
 
     ACTUATOR_PULSE_MS: number;
-    DOOR_CHECK_DELAY_SEC: number;
+    DOOR_TRAVEL_TIMEOUT_SEC: number;
     MOTION_MAX_SLOPE: number;
     MOTION_JITTER_SLOPE: number;
     TFLUNA_BAUD_RATE: number;
@@ -93,7 +93,7 @@ const configSchema: JSONSchemaType<ICarportServiceEnv> = {
         DOOR3_OPEN_LIMIT: integer(85),
 
         ACTUATOR_PULSE_MS: integer(300),
-        DOOR_CHECK_DELAY_SEC: integer(30),
+        DOOR_TRAVEL_TIMEOUT_SEC: integer(30),
         MOTION_MAX_SLOPE: decimal(25),
         MOTION_JITTER_SLOPE: decimal(0.4),
         TFLUNA_BAUD_RATE: integer(115_200),
@@ -121,7 +121,7 @@ const configSchema: JSONSchemaType<ICarportServiceEnv> = {
         'DOOR3_CLOSED_LIMIT',
         'DOOR3_OPEN_LIMIT',
         'ACTUATOR_PULSE_MS',
-        'DOOR_CHECK_DELAY_SEC',
+        'DOOR_TRAVEL_TIMEOUT_SEC',
         'MOTION_MAX_SLOPE',
         'MOTION_JITTER_SLOPE',
         'TFLUNA_BAUD_RATE',
@@ -135,7 +135,7 @@ const buildControllerConfigs = (env: ICarportServiceEnv): IGarageDoorControllerC
         downStatePin: env[`DOOR${door}_DOWN_PIN`],
         upStatePin: env[`DOOR${door}_UP_PIN`],
         actuatorPulseDurationMs: env.ACTUATOR_PULSE_MS,
-        doorCheckDelaySec: env.DOOR_CHECK_DELAY_SEC,
+        doorTravelTimeoutSec: env.DOOR_TRAVEL_TIMEOUT_SEC,
         motionModelConfig: {
             maxSlope: env.MOTION_MAX_SLOPE,
             jitterSlope: env.MOTION_JITTER_SLOPE

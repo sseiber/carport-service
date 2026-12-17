@@ -41,7 +41,7 @@ export interface IGarageDoorControllerConfig {
     downStatePin: number;
     upStatePin: number;
     actuatorPulseDurationMs: number;
-    doorCheckDelaySec: number;
+    doorTravelTimeoutSec: number;
     motionModelConfig: IMotionModelConfig;
     tfLunaConfig: ITFLunaConfig;
 }
