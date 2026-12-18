@@ -206,8 +206,8 @@ class CarportService {
 
     // The request schema only says garageDoorId is a number. Which numbers are valid
     // depends on how many doors are configured, so check it here. Thrown outside the
-    // callers' try blocks on purpose: the route turns it into a 400, where a caught
-    // error would become a 201 carrying a 500 in its body.
+    // callers' try blocks on purpose: the route turns a throw into a 400, and a
+    // caught error (succeeded: false) into a 500.
     private validateGarageDoorId(garageDoorId: number): void {
         if (!Number.isSafeInteger(garageDoorId) || garageDoorId < 0 || garageDoorId >= this.garageDoorControllers.length) {
             throw new RangeError(`garageDoorId must be an integer from 0 to ${this.garageDoorControllers.length - 1}, received ${garageDoorId}`);

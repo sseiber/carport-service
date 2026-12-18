@@ -171,6 +171,9 @@ variable as required (`${VAR:?}`), so a deploy fails loudly if Portainer ignores
   - `getMeasurement` waits for the TF-Luna's reading and returns it as
     `data.distance` in cm, alongside the limit-switch `data.status`. It fails after 2s
     if the sensor does not answer. `0` means the signal was too weak to trust.
+  - A hardware failure the service catches (a TF-Luna that does not answer, a GPIO
+    error) is an HTTP 500 with `{ message }`, on `/observe` too. An `open`/`close`
+    that ends without reaching its goal is still a 201 - `data.result` says why.
 
 ## Hardware Requirements
 

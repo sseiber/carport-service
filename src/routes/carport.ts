@@ -44,14 +44,21 @@ const carportRouterPlugin: FastifyPluginAsync<ICarportRouterOptions> = async (se
 
                     const observeRequest = request.body;
 
+                    let observeResponse;
                     try {
-                        const observeResponse = serverRoute.carportService.observe(observeRequest);
-
-                        return response.status(201).send(observeResponse);
+                        observeResponse = serverRoute.carportService.observe(observeRequest);
                     }
                     catch (ex) {
                         throw serverRoute.httpErrors.badRequest(exMessage(ex));
                     }
+
+                    // The service catches hardware failures and reports them in its
+                    // response; send those as a real 500 rather than inside a 201.
+                    if (!observeResponse.succeeded) {
+                        throw serverRoute.httpErrors.internalServerError(observeResponse.message);
+                    }
+
+                    return response.status(201).send(observeResponse);
                 }
             });
 
@@ -73,14 +80,22 @@ const carportRouterPlugin: FastifyPluginAsync<ICarportRouterOptions> = async (se
 
                     const controlRequest = request.body;
 
+                    let controlResponse;
                     try {
-                        const controlResponse = await serverRoute.carportService.control(controlRequest);
-
-                        return response.status(201).send(controlResponse);
+                        controlResponse = await serverRoute.carportService.control(controlRequest);
                     }
                     catch (ex) {
                         throw serverRoute.httpErrors.badRequest(exMessage(ex));
                     }
+
+                    // The service catches hardware failures (a TF-Luna that does not
+                    // answer, a GPIO error) and reports them in its response; send
+                    // those as a real 500 rather than inside a 201.
+                    if (!controlResponse.succeeded) {
+                        throw serverRoute.httpErrors.internalServerError(controlResponse.message);
+                    }
+
+                    return response.status(201).send(controlResponse);
                 }
             });
         }
